@@ -41,6 +41,7 @@ RAW = 'https://raw.githubusercontent.com/'
 SERVICES = {'openai':'openai.com', 'anthropic':'claude.ai', 'google-deepmind':'gemini.google.com',
             'google':'google.com', 'telegram':'telegram.org'}
 SOURCES = {'johnshall': URL, 'china': RAW+'felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf',
+           'apple': RAW+'felixonmars/dnsmasq-china-list/master/apple.china.conf',
            **{k: RAW+'v2fly/domain-list-community/master/data/'+k for k in SERVICES}}
 LAN = {'192.168.0.0/16','172.16.0.0/12','10.0.0.0/8','127.0.0.0/8','::1/128','fe80::/10','fc00::/7'}
 
@@ -52,7 +53,7 @@ def parse(name, text):
         parts = line.split('#')[0].lower().split()
         if not parts:
             continue
-        if name == 'china':
+        if name in ('china','apple'):
             if not parts[0].startswith('server=/'):
                 continue
             domain = parts[0].split('/')[1]
@@ -71,6 +72,12 @@ def validate(name, rules, old):
     if name == 'johnshall':
         if not 35000 <= len(rules) <= 130000 or not all(r.endswith(',REJECT') for r in rules):
             raise ValueError('invalid ad list')
+    elif name == 'apple':
+        domains = {r.split(',')[1] for r in rules}
+        required = {'apps.apple.com','appldnld.apple.com','swcdn.apple.com'}
+        broad = {'apple.com','icloud.com','mzstatic.com','cdn-apple.com'}
+        if not 100 <= len(domains) <= 500 or not required <= domains or broad & domains:
+            raise ValueError('invalid Apple CDN list')
     elif name == 'china':
         if not 70000 <= len(rules) <= 200000 or 'DOMAIN-SUFFIX,baidu.com,DIRECT' not in rules:
             raise ValueError('invalid domestic list')
@@ -167,6 +174,7 @@ def build(data, report):
          'DOMAIN-SUFFIX,news.iadsdk.apple.com,PROXY',
          'DOMAIN-SUFFIX,itunes.apple.com,DIRECT',
          'DOMAIN-SUFFIX,iadsdk.apple.com,DIRECT'])
+    add(sorted(data['apple'],key=lambda r:(r.count('.'),r)))
     add(['DOMAIN-SUFFIX,cn,DIRECT'])
     add(sorted(set(data['china']),key=lambda r:(r.count('.'),r)), 'direct')
     add(['GEOIP,CN,DIRECT'])

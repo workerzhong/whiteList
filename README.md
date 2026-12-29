@@ -11,15 +11,16 @@
 
 ## 单节点分流
 
-使用面板已有的 PROXY。按首条命中处理，依次为 custom.list、局域网、广告、指定服务代理、Apple 子域名例外及父域名、.cn、补充直连域名、GEOIP CN，最后走代理。手机端将两份外部规则集展开到同一个文件。切勿把完整的 dist/white.yaml 填入面板。
+使用面板已有的 PROXY。按首条命中处理，依次为 custom.list、局域网、广告、指定服务代理、Apple 代理例外及父域名、Apple 国内 CDN、.cn、补充直连域名、GEOIP CN，最后走代理。手机端将两份外部规则集展开到同一个文件。切勿把完整的 dist/white.yaml 填入面板。
 
 - [felixonmars](https://github.com/felixonmars/dnsmasq-china-list) 的 accelerated-domains.china.conf 提供国内域名，只收录多级域名，忽略 DNS 服务器地址及单独的顶级域。见 [许可](sources/LICENSE-felix)。
+- [Apple 国内 CDN 清单](https://github.com/felixonmars/dnsmasq-china-list/blob/master/apple.china.conf) 单独更新，沿用 [felixonmars 许可](sources/LICENSE-felix)。只提取域名，保留 Apple 代理例外。若新增 apple.com、icloud.com、mzstatic.com 或 cdn-apple.com 整域直连，将沿用上次快照。
 - [V2Fly](https://github.com/v2fly/domain-list-community/tree/master/data) 的 openai、anthropic、google-deepmind、google、telegram 提供强制代理条目。仅采用域名后缀和 full 精确匹配，不展开 include，不引入正则、标有 @cn、@ads 或 @telemetry 的条目。见 [MIT 许可](sources/LICENSE-V2Fly)。
 - Johnshall 仅提供广告域名。局域网和自定义 IP-CIDR 规则自动添加 no-resolve，最后的 GEOIP CN 仍可触发解析。未命中的海外域名根据解析结果和默认代理分流。
 
 ## 更新与回退
 
-[更新报告](report.md) 列出七份数据状态及冲突明细。sources 下的清单是最近通过检查的规范化快照。单个来源下载失败、缺少关键域名、条数下降超过 20% 或增加超过 50% 时沿用该源快照。首次缺少可用快照或最终校验失败时停止发布。冲突检查覆盖相同目标、先匹配的父域及关键词，不判断 DNS 解析结果和 CIDR 重叠。
+[更新报告](report.md) 列出八份数据状态及冲突明细。sources 下的清单是最近通过检查的规范化快照。单个来源下载失败、缺少关键域名、条数下降超过 20% 或增加超过 50% 时沿用该源快照。首次缺少可用快照或最终校验失败时停止发布。冲突检查覆盖相同目标、先匹配的父域及关键词，不判断 DNS 解析结果和 CIDR 重叠。
 
 自定义规则按顺序匹配，具体子域名应写在父域名前。若个人规则完全被之前的个人规则覆盖，构建会提示并停止发布。
 
