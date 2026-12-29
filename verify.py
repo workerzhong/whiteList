@@ -1,7 +1,7 @@
 from pathlib import Path
 from build import read_rules
 
-rules = Path('dist/white.yaml').read_text().splitlines()[6:]
+rules = Path('dist/white.yaml').read_text().splitlines()[1:]
 assert rules.pop() == '- MATCH,PROXY'
 rules = [r.removeprefix('- ') for r in rules]
 mobile = Path('dist/white.conf').read_text().split('[Rule]\n')[1].splitlines()
@@ -15,7 +15,11 @@ assert 'GEOIP,CN,DIRECT' in rules
 assert 'IP-CIDR,192.168.0.0/16,DIRECT' in rules
 print('Verified custom priority, unique keys, fallback and client parity')
 panel = Path('dist/panel.yaml').read_text().split('\nrules:\n')[1].splitlines()
-i = panel.index('- RULE-SET,wl-ads,REJECT')
-ads = Path('public/ads.yaml').read_text().splitlines()[1:]
-panel[i:i+1] = ['- DOMAIN-SUFFIX,'+s.removeprefix('- +.')+',REJECT' for s in ads]
+assert Path('dist/panel.yaml').stat().st_size < 2**21
+for name, action, minimum in [('ads','REJECT',35000),('direct','DIRECT',60000)]:
+    i = panel.index(f'- RULE-SET,wl-{name},{action}')
+    payload = Path(f'public/{name}.yaml').read_text().splitlines()[1:]
+    assert len(payload) >= minimum and all(s.startswith('- +.') for s in payload)
+    panel[i:i+1] = ['- DOMAIN-SUFFIX,'+s[4:]+','+action for s in payload]
 assert panel == ['- '+s for s in rules+['MATCH,PROXY']]
+print('Verified provider expansion and panel size')

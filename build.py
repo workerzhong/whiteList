@@ -1,6 +1,7 @@
-"""Build both clients from the original policy and optional upstream domains."""
+"""Build a single-node routing policy from independently validated upstream snapshots."""
 
 import re
+from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -37,48 +38,157 @@ def read_rules(path):
             raise ValueError(rule)
         yield rule
 
-def build(groups):
+RAW = 'https://raw.githubusercontent.com/'
+SERVICES = {'openai':'openai.com', 'anthropic':'claude.ai', 'google-deepmind':'gemini.google.com',
+            'google':'google.com', 'telegram':'telegram.org'}
+SOURCES = {'johnshall': URL, 'china': RAW+'felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf',
+           **{k: RAW+'v2fly/domain-list-community/master/data/'+k for k in SERVICES}}
+LAN = {'192.168.0.0/16','172.16.0.0/12','10.0.0.0/8','127.0.0.0/8','::1/128','fe80::/10','fc00::/7'}
+
+def parse(name, text):
+    if name == 'johnshall':
+        groups = upstream(text)
+        return sorted(set(groups['REJECT'])) + sorted(set(groups['DIRECT']))
+    rules = set()
+    for line in text.splitlines():
+        parts = line.split('#')[0].lower().split()
+        if not parts:
+            continue
+        if name == 'china':
+            if not parts[0].startswith('server=/'):
+                continue
+            domain = parts[0].split('/')[1]
+            kind, action = 'DOMAIN-SUFFIX', 'DIRECT'
+        else:
+            if {'@cn','@ads','@telemetry'} & set(parts):
+                continue
+            domain = parts[0].removeprefix('full:')
+            kind = 'DOMAIN' if parts[0].startswith('full:') else 'DOMAIN-SUFFIX'
+            action = 'PROXY'
+        if DOMAIN.fullmatch(domain):
+            rules.add(f'{kind},{domain},{action}')
+    return sorted(rules)
+
+def validate(name, rules, old):
+    if name == 'johnshall':
+        for action, floor in [('REJECT',35000),('DIRECT',100)]:
+            count = sum(r.endswith(','+action) for r in rules)
+            prev = sum(r.endswith(','+action) for r in old)
+            if count < max(floor, prev*.8):
+                raise ValueError('unexpected drop in '+action)
+    elif name == 'china':
+        if not 70000 <= len(rules) <= 200000 or 'DOMAIN-SUFFIX,baidu.com,DIRECT' not in rules:
+            raise ValueError('invalid domestic list')
+    elif not 5 <= len(rules) <= 2500 or not any(r.endswith(','+SERVICES[name]+',PROXY') for r in rules):
+        raise ValueError('missing service domains')
+    if old and not .8*len(old) <= len(rules) <= 1.5*len(old):
+        raise ValueError('abnormal size change')
+
+def download(url):
+    with urlopen(url,timeout=25) as response:
+        raw = response.read(16*1024*1024)
+        if len(raw) == 16*1024*1024:
+            raise ValueError('oversize response')
+        return raw.decode('utf-8-sig')
+
+def refresh(name, path, fetch=download):
+    old = list(read_rules(path)) if path.exists() else []
+    try:
+        rules = parse(name, fetch(SOURCES[name]))
+        validate(name, rules, old)
+    except (OSError, ValueError, EOFError, HTTPException) as exc:
+        if not old:
+            raise
+        validate(name, old, [])
+        print(f'::warning::{name} using snapshot ({type(exc).__name__})')
+        return old, '沿用快照'
+    path.write_text('\n'.join(rules)+'\n')
+    return rules, '更新成功'
+
+class Policy:
+    def __init__(self):
+        self.seen = {}
+        self.conflicts = []
+        self.keywords = []
+
+    def add(self, rules, custom=False):
+        result = []
+        for rule in rules:
+            kind, target, action = rule.split(',')
+            key = (kind,target)
+            prior = self.seen.get(key)
+            if kind in ('DOMAIN','DOMAIN-SUFFIX'):
+                labels = target.split('.')
+                for i in range(len(labels)):
+                    prior = prior or self.seen.get(('DOMAIN-SUFFIX','.'.join(labels[i:])))
+                for keyword, decision in self.keywords:
+                    if keyword in target:
+                        prior = prior or decision
+            if prior:
+                if prior != action:
+                    self.conflicts.append((target,prior,action))
+                if not custom:
+                    continue
+                if key in self.seen:
+                    raise ValueError('duplicate custom rule '+target)
+            self.seen[key] = action
+            if kind == 'DOMAIN-KEYWORD':
+                self.keywords.append((target,action))
+            result.append(rule)
+        return result
+
+def build(data, report):
+    policy = Policy()
     base = list(read_rules('base.list'))
-    custom = list(read_rules('custom.list'))
-    pos = base.index('DOMAIN-SUFFIX,cn,DIRECT')
-    base[pos:pos] = groups['DIRECT']
-    base = groups['REJECT'] + base
-    rules = {}
-    for rule in custom + base:
-        key, action = rule.rsplit(',', 1)
-        rules.setdefault(key, action)
-    result = [f'{k},{v}' for k,v in rules.items()]
-    sr = [s.replace('IP-CIDR6,', 'IP-CIDR,') for s in result]
-    files = {
-        'white.yaml': ['allow-lan: false','ipv6: false','log-level: info','mixed-port: 7890','mode: rule','rules:'] + ['- '+s for s in result] + ['- MATCH,PROXY'],
-        'white.conf': ['[General]', 'ipv6 = false', '', '[Rule]'] + sr + ['FINAL,PROXY']
-    }
-    Path('dist').mkdir(exist_ok=True)
-    for name, lines in files.items():
-        path = Path('dist') / name
-        tmp = path.with_suffix('.tmp')
-        tmp.write_text('\n'.join(lines)+'\n')
-        tmp.replace(path)
-    ads = [r for r in result[len(custom):] if r.startswith('DOMAIN-SUFFIX,') and r.endswith(',REJECT')]
-    assert len(ads)>35000 and result[len(custom):len(custom)+len(ads)] == ads
-    for name, entries in [('ads', ads), ('direct',groups['DIRECT'])]:
-        payload = dict.fromkeys(r.split(',')[1] for r in entries)
-        Path(f'public/{name}.yaml').write_text('payload:\n'+''.join('- +.'+d+'\n' for d in payload))
-    panel = """rule-providers:
-  wl-ads:
+    lan = [r for r in base if r.split(',')[1] in LAN]
+    geo = ['GEOIP,CN,DIRECT']
+    rest = [r for r in base if r not in lan+geo]
+    flat, panel, providers = [], [], []
+    def add(entries, provider=None, custom=False):
+        accepted = policy.add(entries, custom)
+        flat.extend(accepted)
+        if not provider:
+            panel.extend(accepted)
+            return
+        action = accepted[0].split(',')[2]
+        assert all(r.startswith('DOMAIN-SUFFIX,') and r.endswith(','+action) for r in accepted)
+        payload = ''.join('- +.'+r.split(',')[1]+'\n' for r in accepted)
+        Path(f'public/{provider}.yaml').write_text('payload:\n'+payload)
+        providers.append(f"""  wl-{provider}:
     type: http
     behavior: domain
-    url: https://raw.githubusercontent.com/workerzhong/whiteList/main/public/ads.yaml
-    path: ./ruleset/wl-ads.yaml
+    url: {RAW}workerzhong/whiteList/main/public/{provider}.yaml
+    path: ./ruleset/wl-{provider}.yaml
     interval: 86400
-rules:
-"""
-    lines = custom + ['RULE-SET,wl-ads,REJECT'] + result[len(custom)+len(ads):] + ['MATCH,PROXY']
-    panel += ''.join('- '+r+'\n' for r in lines)
-    assert len(panel.encode()) < 2**21
-    Path('dist/panel.yaml').write_text(panel)
-    print(len(result)+1, 'rules per client')
+""")
+        panel.append(f'RULE-SET,wl-{provider},{action}')
+    add(read_rules('custom.list'),custom=True)
+    add(lan)
+    add([r for r in data['johnshall'] if r.endswith(',REJECT')],'ads')
+    add(r for r in rest if r.endswith(',REJECT'))
+    services = set(r for name in SERVICES for r in data[name])
+    add(sorted(services,key=lambda r:(r.split(',')[1].count('.'),r)))
+    add(r for r in rest if not r.endswith(',REJECT'))
+    direct = data['china']+[r for r in data['johnshall'] if r.endswith(',DIRECT')]
+    add(sorted(set(direct),key=lambda r:(r.count('.'),r)), 'direct')
+    add(geo)
+    Path('dist').mkdir(exist_ok=True)
+    for name, header, entries in [('panel','rule-providers:\n'+''.join(providers),panel),('white','',flat)]:
+        text = header+'rules:\n'+''.join('- '+r+'\n' for r in entries)+'- MATCH,PROXY\n'
+        Path(f'dist/{name}.yaml').write_text(text)
+    mobile = [r.replace('IP-CIDR6,','IP-CIDR,') for r in flat]
+    Path('dist/white.conf').write_text('[General]\nipv6 = false\n\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
+    report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下最多列出 30 条。']
+    report += [f'- {d} 保留 {a}，跳过 {b}' for d,a,b in policy.conflicts[:30]]
+    Path('report.md').write_text('\n\n'.join(report)+'\n')
+    print('\n'.join(report[:len(SOURCES)+3]))
 
 if __name__ == '__main__':
-    with urlopen(URL, timeout=60) as response:
-        build(upstream(response.read().decode('utf-8-sig')))
+    from concurrent.futures import ThreadPoolExecutor
+    data, report = {}, ['# 分流更新报告']
+    with ThreadPoolExecutor(4) as pool:
+        jobs = {k:pool.submit(refresh,k,Path('sources',k+'.list')) for k in SOURCES}
+        for name, job in jobs.items():
+            data[name], status = job.result()
+            report.append(f'{name} · {len(data[name])} 条 · {status}')
+    build(data,report)

@@ -4,7 +4,7 @@ on:
     - cron: '37 1,13 * * *'
   workflow_dispatch:
   push:
-    paths: ['custom.list', 'build.py', 'verify.py', 'base.list', '.github/workflows/update.yml']
+    paths: ['custom.list', 'build.py', 'verify.py', 'test_rules.py', 'base.list', '.github/workflows/update.yml']
 permissions:
   contents: write
 concurrency: rules
@@ -13,11 +13,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 build.py && python3 verify.py
+      - run: python3 build.py && python3 verify.py && python3 test_rules.py
+      - run: cat report.md >> "$GITHUB_STEP_SUMMARY"
       - run: |
           git config user.name github-actions
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/panel.yaml dist/white.conf public/ads.yaml public/direct.yaml
+          git add sources/*.list report.md dist/panel.yaml dist/white.conf public/ads.yaml public/direct.yaml
           git diff --cached --quiet && exit 0
           git commit -m "Refresh routing rules"
           git push
