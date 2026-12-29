@@ -4,7 +4,7 @@ on:
     - cron: '37 1,13 * * *'
   workflow_dispatch:
   push:
-    paths: ['custom.list', 'build.py', 'verify.py', 'test_rules.py', 'base.list', '.github/workflows/update.yml']
+    paths: ['custom.list', 'build.py', 'verify.py', 'test_rules.py', '.github/workflows/update.yml']
 permissions:
   contents: write
 concurrency: rules

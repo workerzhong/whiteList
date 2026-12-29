@@ -3,7 +3,6 @@
 !/public/
 !/public/*.yaml
 !/public/README.md
-!/base.list
 !/custom.list
 !/build.py
 !/verify.py

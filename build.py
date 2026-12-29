@@ -10,7 +10,7 @@ DOMAIN = re.compile(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+')
 
 def upstream(data):
     section = ''
-    groups = {'DIRECT': [], 'REJECT': []}
+    ads = set()
     for raw in data.splitlines():
         line = raw.split('#')[0].strip()
         if line.startswith('['):
@@ -22,18 +22,17 @@ def upstream(data):
             continue
         kind, name, action = parts
         action = action.upper()
-        if kind == 'DOMAIN-SUFFIX' and action in groups and DOMAIN.fullmatch(name):
-            groups[action].append(f'{kind},{name.lower()},{action}')
-    for action, low, high in [('DIRECT', 100, 1500), ('REJECT', 35000, 130000)]:
-        if not low <= len(set(groups[action])) <= high:
-            raise ValueError(f'Unexpected {action} count')
-    return groups
+        if kind == 'DOMAIN-SUFFIX' and action == 'REJECT' and DOMAIN.fullmatch(name):
+            ads.add(f'DOMAIN-SUFFIX,{name.lower()},REJECT')
+    return sorted(ads)
 
 def read_rules(path):
     for raw in Path(path).read_text().splitlines():
         rule = raw.split('#')[0].strip().removeprefix('- ')
         if not rule:
             continue
+        if rule.startswith(('IP-CIDR,','IP-CIDR6,')):
+            rule = rule.removesuffix(',no-resolve')
         if not re.fullmatch(r'(DOMAIN(-SUFFIX|-KEYWORD)?|IP-CIDR6?|GEOIP),[A-Za-z0-9_./:-]+,(DIRECT|PROXY|REJECT)', rule):
             raise ValueError(rule)
         yield rule
@@ -47,8 +46,7 @@ LAN = {'192.168.0.0/16','172.16.0.0/12','10.0.0.0/8','127.0.0.0/8','::1/128','fe
 
 def parse(name, text):
     if name == 'johnshall':
-        groups = upstream(text)
-        return sorted(set(groups['REJECT'])) + sorted(set(groups['DIRECT']))
+        return upstream(text)
     rules = set()
     for line in text.splitlines():
         parts = line.split('#')[0].lower().split()
@@ -71,11 +69,8 @@ def parse(name, text):
 
 def validate(name, rules, old):
     if name == 'johnshall':
-        for action, floor in [('REJECT',35000),('DIRECT',100)]:
-            count = sum(r.endswith(','+action) for r in rules)
-            prev = sum(r.endswith(','+action) for r in old)
-            if count < max(floor, prev*.8):
-                raise ValueError('unexpected drop in '+action)
+        if not 35000 <= len(rules) <= 130000 or not all(r.endswith(',REJECT') for r in rules):
+            raise ValueError('invalid ad list')
     elif name == 'china':
         if not 70000 <= len(rules) <= 200000 or 'DOMAIN-SUFFIX,baidu.com,DIRECT' not in rules:
             raise ValueError('invalid domestic list')
@@ -93,6 +88,8 @@ def download(url):
 
 def refresh(name, path, fetch=download):
     old = list(read_rules(path)) if path.exists() else []
+    if name == 'johnshall':
+        old = [r for r in old if r.endswith(',REJECT')]
     try:
         rules = parse(name, fetch(SOURCES[name]))
         validate(name, rules, old)
@@ -116,36 +113,33 @@ class Policy:
         for rule in rules:
             kind, target, action = rule.split(',')
             key = (kind,target)
-            prior = self.seen.get(key)
+            matches = [self.seen.get(key)]
             if kind in ('DOMAIN','DOMAIN-SUFFIX'):
                 labels = target.split('.')
                 for i in range(len(labels)):
-                    prior = prior or self.seen.get(('DOMAIN-SUFFIX','.'.join(labels[i:])))
-                for keyword, decision in self.keywords:
-                    if keyword in target:
-                        prior = prior or decision
+                    matches.append(self.seen.get(('DOMAIN-SUFFIX','.'.join(labels[i:]))))
+                matches.extend(entry for keyword, entry in self.keywords if keyword in target)
+            prior = min((m for m in matches if m),default=None)
             if prior:
-                if prior != action:
-                    self.conflicts.append((target,prior,action))
-                if not custom:
-                    continue
-                if key in self.seen:
-                    raise ValueError('duplicate custom rule '+target)
-            self.seen[key] = action
+                if custom:
+                    raise ValueError(f'Unreachable custom rule {rule} after {prior[1]}')
+                if prior[2] != action:
+                    self.conflicts.append((rule,prior[1]))
+                continue
+            entry = (len(self.seen),rule,action)
+            self.seen[key] = entry
             if kind == 'DOMAIN-KEYWORD':
-                self.keywords.append((target,action))
+                self.keywords.append((target,entry))
             result.append(rule)
         return result
 
 def build(data, report):
     policy = Policy()
-    base = list(read_rules('base.list'))
-    lan = [r for r in base if r.split(',')[1] in LAN]
-    geo = ['GEOIP,CN,DIRECT']
-    rest = [r for r in base if r not in lan+geo]
+    lan = [f"IP-CIDR{'6' if ':' in cidr else ''},{cidr},DIRECT" for cidr in sorted(LAN)]
     flat, panel, providers = [], [], []
     def add(entries, provider=None, custom=False):
         accepted = policy.add(entries, custom)
+        accepted = [r+',no-resolve' if r.startswith(('IP-CIDR,','IP-CIDR6,')) else r for r in accepted]
         flat.extend(accepted)
         if not provider:
             panel.extend(accepted)
@@ -164,22 +158,26 @@ def build(data, report):
         panel.append(f'RULE-SET,wl-{provider},{action}')
     add(read_rules('custom.list'),custom=True)
     add(lan)
-    add([r for r in data['johnshall'] if r.endswith(',REJECT')],'ads')
-    add(r for r in rest if r.endswith(',REJECT'))
+    add(data['johnshall'],'ads')
     services = set(r for name in SERVICES for r in data[name])
     add(sorted(services,key=lambda r:(r.split(',')[1].count('.'),r)))
-    add(r for r in rest if not r.endswith(',REJECT'))
-    direct = data['china']+[r for r in data['johnshall'] if r.endswith(',DIRECT')]
-    add(sorted(set(direct),key=lambda r:(r.count('.'),r)), 'direct')
-    add(geo)
+    # Explicit service exceptions must precede parent suffixes.
+    add(['DOMAIN-SUFFIX,play.itunes.apple.com,PROXY',
+         'DOMAIN-SUFFIX,bag.itunes.apple.com,PROXY',
+         'DOMAIN-SUFFIX,news.iadsdk.apple.com,PROXY',
+         'DOMAIN-SUFFIX,itunes.apple.com,DIRECT',
+         'DOMAIN-SUFFIX,iadsdk.apple.com,DIRECT'])
+    add(['DOMAIN-SUFFIX,cn,DIRECT'])
+    add(sorted(set(data['china']),key=lambda r:(r.count('.'),r)), 'direct')
+    add(['GEOIP,CN,DIRECT'])
     Path('dist').mkdir(exist_ok=True)
     for name, header, entries in [('panel','rule-providers:\n'+''.join(providers),panel),('white','',flat)]:
         text = header+'rules:\n'+''.join('- '+r+'\n' for r in entries)+'- MATCH,PROXY\n'
         Path(f'dist/{name}.yaml').write_text(text)
     mobile = [r.replace('IP-CIDR6,','IP-CIDR,') for r in flat]
     Path('dist/white.conf').write_text('[General]\nipv6 = false\n\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
-    report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下最多列出 30 条。']
-    report += [f'- {d} 保留 {a}，跳过 {b}' for d,a,b in policy.conflicts[:30]]
+    report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。']
+    report += [f'- 保留 `{winner}`，跳过 `{skipped}`' for skipped,winner in policy.conflicts]
     Path('report.md').write_text('\n\n'.join(report)+'\n')
     print('\n'.join(report[:len(SOURCES)+3]))
 

@@ -8,11 +8,13 @@ mobile = Path('dist/white.conf').read_text().split('[Rule]\n')[1].splitlines()
 assert mobile.pop() == 'FINAL,PROXY'
 assert mobile == [r.replace('IP-CIDR6,', 'IP-CIDR,') for r in rules]
 assert len(rules) > 35000
-assert len(set(r.rsplit(',', 1)[0] for r in rules)) == len(rules)
+assert len(set(tuple(r.split(',')[:2]) for r in rules)) == len(rules)
 custom = list(read_rules('custom.list'))
-assert rules[:len(custom)] == custom
+assert rules[:len(custom)] == [r+',no-resolve' if r.startswith(('IP-CIDR,','IP-CIDR6,')) else r for r in custom]
 assert 'GEOIP,CN,DIRECT' in rules
-assert 'IP-CIDR,192.168.0.0/16,DIRECT' in rules
+assert 'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve' in rules
+assert all(r.endswith(',no-resolve') for r in rules if r.startswith('IP-CIDR'))
+assert not any(r.startswith('IP-CIDR') and ',REJECT,' in r for r in rules[len(custom):])
 print('Verified custom priority, unique keys, fallback and client parity')
 panel = Path('dist/panel.yaml').read_text().split('\nrules:\n')[1].splitlines()
 assert Path('dist/panel.yaml').stat().st_size < 2**21
