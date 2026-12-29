@@ -11,7 +11,7 @@
 
 ## 单节点分流
 
-使用面板已有的 PROXY。按首条命中处理，依次为 custom.list、局域网、广告、指定服务代理、Apple 代理例外及父域名、Apple 国内 CDN、.cn、补充直连域名、GEOIP CN，最后走代理。手机端将两份外部规则集展开到同一个文件。切勿把完整的 dist/white.yaml 填入面板。
+使用面板已有的 PROXY。按首条命中处理，依次为 custom.list、局域网、广告、指定服务代理、Apple 代理例外及父域名、Apple 国内 CDN、.cn、补充直连域名、GEOIP CN，最后走代理。手机端通过 DOMAIN-SET 加载广告和直连域名集。切勿把完整的 dist/white.yaml 填入面板。
 
 - [felixonmars](https://github.com/felixonmars/dnsmasq-china-list) 的 accelerated-domains.china.conf 提供国内域名，只收录多级域名，忽略 DNS 服务器地址及单独的顶级域。见 [许可](sources/LICENSE-felix)。
 - [Apple 国内 CDN 清单](https://github.com/felixonmars/dnsmasq-china-list/blob/master/apple.china.conf) 单独更新，沿用 [felixonmars 许可](sources/LICENSE-felix)。只提取域名，保留 Apple 代理例外。若新增 apple.com、icloud.com、mzstatic.com 或 cdn-apple.com 整域直连，将沿用上次快照。
@@ -26,12 +26,8 @@
 
 修改 custom.list 后在 Actions 查看是否发布成功，再更新两端订阅或配置。需要回退时从已知正常的提交恢复规则和快照，并检查下一次定时任务是否会重复引入问题。
 
-## Shadowrocket 并行测试
+## Shadowrocket 配置
 
-[white-test.conf](https://raw.githubusercontent.com/workerzhong/whiteList/main/dist/white-test.conf) 仅用于验证 DOMAIN-SET。只导入这一个测试配置，客户端另行下载 ads.list 和 direct.list。正式的 white.conf 仍是完整内联版。保留原配置，记录原来勾选的文件，出现问题时切回。
+只需导入上方的 white.conf。曾使用测试版的用户请先切换至正式地址，再删除手机上的旧测试配置。首次保持联网，以便下载 ads.list 和 direct.list。通过「测试规则」检查 doubleclick.net 是否拦截、baidu.com 是否命中域名直连。
 
-首次使用时保持联网，选中测试配置后在「测试规则」查看命中项，避免只看最终动作。以下样例以当前域名集为准。
-
-- doubleclick.net 和 a.b.doubleclick.net 应命中 ads.list 并 REJECT。notdoubleclick.net 不应命中这条后缀。
-- baidu.com 和 www.baidu.com 应命中 direct.list 并 DIRECT。若命中 GEOIP CN，不能证明域名集加载成功。
-- 对比两版的配置页体积、启动耗时和更新体验。导入成功后可以离线重新打开「测试规则」检查缓存。文件大小无法直接反映隧道内存。
+本地构建还会生成 dist/white-full.conf，可用于离线导入和逐条校验，不提交到仓库。

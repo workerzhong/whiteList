@@ -187,7 +187,7 @@ def build(data, report):
     for name, header, entries in [('panel','rule-providers:\n'+''.join(providers),panel),('white','',flat)]:
         text = header+'rules:\n'+''.join('- '+r+'\n' for r in entries)+'- MATCH,PROXY\n'
         Path(f'dist/{name}.yaml').write_text(text)
-    for name, entries in [('white',flat), ('white-test',external)]:
+    for name, entries in [('white-full',flat), ('white',external)]:
         mobile = [r.replace('IP-CIDR6,','IP-CIDR,') for r in entries]
         Path(f'dist/{name}.conf').write_text('[General]\nipv6 = false\n\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
     report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。']

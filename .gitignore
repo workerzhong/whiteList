@@ -18,6 +18,5 @@ dist/*
 !/report.md
 !/test_rules.py
 
-!/dist/white-test.conf
 !/public/ads.list
 !/public/direct.list
