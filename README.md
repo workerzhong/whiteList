@@ -1,33 +1,18 @@
 # 分流规则
 
-- 3X-UI 的 Clash / Mihomo 全局路由填入 [panel.yaml](https://raw.githubusercontent.com/workerzhong/whiteList/main/dist/panel.yaml)。FlClash 继续使用原节点订阅，广告和国内域名规则每 24 小时刷新。
-- Shadowrocket 在配置页下载 [white.conf](https://raw.githubusercontent.com/workerzhong/whiteList/main/dist/white.conf)，选用配置分流并自行设置定期更新。节点单独订阅。
+- Shadowrocket 下载 [white.conf](https://raw.githubusercontent.com/workerzhong/whiteList/main/dist/white.conf)，选用配置分流，单独订阅节点。规则全部内联，旧用户请重新下载主配置。
+- 3X-UI 的 Clash / Mihomo 全局路由填入 [panel.yaml](https://raw.githubusercontent.com/workerzhong/whiteList/main/dist/panel.yaml)。FlClash 更新节点订阅后使用新路由，直连规则集每 24 小时刷新。旧面板需替换整个配置，移除广告规则集引用。
 
-修改 custom.list 添加优先匹配的公开规则。仓库公开，请勿放入私人域名、服务器信息或订阅凭据。GitHub Actions 在修改后和每日北京时间 09:37、21:37 计划构建，校验通过后才提交。公开仓库长期无活动时请检查 Actions 是否仍启用。
+## 来源和优先级
 
-本地用 Python 3.10+ 执行 `python3 build.py && python3 verify.py && python3 test_rules.py`。dist/white.yaml 是本地校验中间文件。
+按首条命中处理。依次为 custom.list、局域网、V2Fly 指定服务代理、三个 Apple 代理例外、Johnshall 基础规则。未命中域名的国内地址可由 GEOIP CN 直连，最后默认代理。IP 网段添加 no-resolve。
 
-规则基于 Moshel、Johnshall 的 [Shadowrocket 规则](https://github.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever)，提取广告域名后缀，合并自定义分流并转换格式。规则沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
+- [Moshel 和 Johnshall 白名单](https://github.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever/blob/master/sr_top500_whitelist.conf) 沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。提取内联分流，保留原版 amazon 和 aws 关键词代理，跳过外部 Apple News 规则集、URL 重写和 MITM。Shadowrocket 网络参数固定在 build.py，使用阿里和腾讯 DoH。
+- [V2Fly](https://github.com/v2fly/domain-list-community/tree/master/data) 提取 OpenAI、Anthropic、Google DeepMind、Google、Telegram 域名，跳过 include、正则及 @cn、@ads、@telemetry。见 [MIT 许可](sources/LICENSE-V2Fly)。
+- 不加载广告库。仅 custom.list 可添加 REJECT。具体子域名写在父域名前。仓库公开，请勿放入私人域名、服务器信息或订阅凭据。
 
-## 单节点分流
+## 更新与验证
 
-使用面板已有的 PROXY。按首条命中处理，依次为 custom.list、局域网、广告、指定服务代理、Apple 代理例外及父域名、Apple 国内 CDN、.cn、补充直连域名、GEOIP CN，最后走代理。手机端通过 DOMAIN-SET 加载广告和直连域名集。切勿把完整的 dist/white.yaml 填入面板。
+GitHub Actions 在修改构建相关文件后及每日北京时间 09:37、21:37 计划构建。来源异常时沿用 sources 下的快照。见[更新报告](report.md)。
 
-- [felixonmars](https://github.com/felixonmars/dnsmasq-china-list) 的 accelerated-domains.china.conf 提供国内域名，只收录多级域名，忽略 DNS 服务器地址及单独的顶级域。见 [许可](sources/LICENSE-felix)。
-- [Apple 国内 CDN 清单](https://github.com/felixonmars/dnsmasq-china-list/blob/master/apple.china.conf) 单独更新，沿用 [felixonmars 许可](sources/LICENSE-felix)。只提取域名，保留 Apple 代理例外。若新增 apple.com、icloud.com、mzstatic.com 或 cdn-apple.com 整域直连，将沿用上次快照。
-- [V2Fly](https://github.com/v2fly/domain-list-community/tree/master/data) 的 openai、anthropic、google-deepmind、google、telegram 提供强制代理条目。仅采用域名后缀和 full 精确匹配，不展开 include，不引入正则、标有 @cn、@ads 或 @telemetry 的条目。见 [MIT 许可](sources/LICENSE-V2Fly)。
-- Johnshall 仅提供广告域名。局域网和自定义 IP-CIDR 规则自动添加 no-resolve，最后的 GEOIP CN 仍可触发解析。未命中的海外域名根据解析结果和默认代理分流。
-
-## 更新与回退
-
-[更新报告](report.md) 列出八份数据状态及冲突明细。sources 下的清单是最近通过检查的规范化快照。单个来源下载失败、缺少关键域名、条数下降超过 20% 或增加超过 50% 时沿用该源快照。首次缺少可用快照或最终校验失败时停止发布。冲突检查覆盖相同目标、先匹配的父域及关键词，不判断 DNS 解析结果和 CIDR 重叠。
-
-自定义规则按顺序匹配，具体子域名应写在父域名前。若个人规则完全被之前的个人规则覆盖，构建会提示并停止发布。
-
-修改 custom.list 后在 Actions 查看是否发布成功，再更新两端订阅或配置。需要回退时从已知正常的提交恢复规则和快照，并检查下一次定时任务是否会重复引入问题。
-
-## Shadowrocket 配置
-
-只需导入上方的 white.conf。曾使用测试版的用户请先切换至正式地址，再删除手机上的旧测试配置。首次保持联网，以便下载 ads.list 和 direct.list。通过「测试规则」检查 doubleclick.net 是否拦截、baidu.com 是否命中域名直连。
-
-本地构建还会生成 dist/white-full.conf，可用于离线导入和逐条校验，不提交到仓库。
+本地使用 Python 3.10+ 执行 `python3 build.py && python3 verify.py && python3 test_rules.py`。dist/white.yaml 仅用于本地校验。

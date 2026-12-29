@@ -17,6 +17,3 @@ dist/*
 !/sources/
 !/report.md
 !/test_rules.py
-
-!/public/ads.list
-!/public/direct.list

@@ -5,26 +5,28 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
-URL = 'https://raw.githubusercontent.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever/master/sr_top500_whitelist_ad.conf'
+URL = 'https://raw.githubusercontent.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever/master/sr_top500_whitelist.conf'
 DOMAIN = re.compile(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+')
 
 def upstream(data):
+    rules = []
     section = ''
-    ads = set()
     for raw in data.splitlines():
         line = raw.split('#')[0].strip()
         if line.startswith('['):
-            section = line.lower()
-        if section != '[rule]':
+            section = line
+        if section != '[Rule]' or not line or line.startswith(('[','RULE-SET,')):
             continue
-        parts = [p.strip() for p in line.split(',')]
-        if len(parts) != 3:
-            continue
-        kind, name, action = parts
-        action = action.upper()
-        if kind == 'DOMAIN-SUFFIX' and action == 'REJECT' and DOMAIN.fullmatch(name):
-            ads.add(f'DOMAIN-SUFFIX,{name.lower()},REJECT')
-    return sorted(ads)
+        if line.upper() == 'FINAL,PROXY':
+            return rules
+        kind, target, action = line.split(',')
+        if kind == 'IP-CIDR' and ':' in target:
+            kind = 'IP-CIDR6'
+        rule = f'{kind},{target},{action.upper()}'
+        if not re.fullmatch(r'(DOMAIN(-SUFFIX|-KEYWORD)?|IP-CIDR6?|GEOIP),[A-Za-z0-9_./:-]+,(DIRECT|PROXY)', rule):
+            raise ValueError(rule)
+        rules.append(rule)
+    raise ValueError('missing FINAL,PROXY')
 
 def read_rules(path):
     for raw in Path(path).read_text().splitlines():
@@ -40,8 +42,7 @@ def read_rules(path):
 RAW = 'https://raw.githubusercontent.com/'
 SERVICES = {'openai':'openai.com', 'anthropic':'claude.ai', 'google-deepmind':'gemini.google.com',
             'google':'google.com', 'telegram':'telegram.org'}
-SOURCES = {'johnshall': URL, 'china': RAW+'felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf',
-           'apple': RAW+'felixonmars/dnsmasq-china-list/master/apple.china.conf',
+SOURCES = {'johnshall': URL,
            **{k: RAW+'v2fly/domain-list-community/master/data/'+k for k in SERVICES}}
 LAN = {'192.168.0.0/16','172.16.0.0/12','10.0.0.0/8','127.0.0.0/8','::1/128','fe80::/10','fc00::/7'}
 
@@ -53,34 +54,21 @@ def parse(name, text):
         parts = line.split('#')[0].lower().split()
         if not parts:
             continue
-        if name in ('china','apple'):
-            if not parts[0].startswith('server=/'):
-                continue
-            domain = parts[0].split('/')[1]
-            kind, action = 'DOMAIN-SUFFIX', 'DIRECT'
-        else:
-            if {'@cn','@ads','@telemetry'} & set(parts):
-                continue
-            domain = parts[0].removeprefix('full:')
-            kind = 'DOMAIN' if parts[0].startswith('full:') else 'DOMAIN-SUFFIX'
-            action = 'PROXY'
+        if {'@cn','@ads','@telemetry'} & set(parts):
+            continue
+        domain = parts[0].removeprefix('full:')
+        kind = 'DOMAIN' if parts[0].startswith('full:') else 'DOMAIN-SUFFIX'
+        action = 'PROXY'
         if DOMAIN.fullmatch(domain):
             rules.add(f'{kind},{domain},{action}')
     return sorted(rules)
 
 def validate(name, rules, old):
     if name == 'johnshall':
-        if not 35000 <= len(rules) <= 130000 or not all(r.endswith(',REJECT') for r in rules):
-            raise ValueError('invalid ad list')
-    elif name == 'apple':
-        domains = {r.split(',')[1] for r in rules}
-        required = {'apps.apple.com','appldnld.apple.com','swcdn.apple.com'}
-        broad = {'apple.com','icloud.com','mzstatic.com','cdn-apple.com'}
-        if not 100 <= len(domains) <= 500 or not required <= domains or broad & domains:
-            raise ValueError('invalid Apple CDN list')
-    elif name == 'china':
-        if not 70000 <= len(rules) <= 200000 or 'DOMAIN-SUFFIX,baidu.com,DIRECT' not in rules:
-            raise ValueError('invalid domestic list')
+        required = {'DOMAIN-SUFFIX,cn,DIRECT','GEOIP,CN,DIRECT','DOMAIN-SUFFIX,baidu.com,DIRECT',
+                    'DOMAIN-SUFFIX,play.itunes.apple.com,PROXY'}
+        if not 500 <= len(rules) <= 2000 or not required.issubset(rules) or any(r.endswith(',REJECT') for r in rules):
+            raise ValueError('invalid whitelist')
     elif not 5 <= len(rules) <= 2500 or not any(r.endswith(','+SERVICES[name]+',PROXY') for r in rules):
         raise ValueError('missing service domains')
     if old and not .8*len(old) <= len(rules) <= 1.5*len(old):
@@ -95,8 +83,6 @@ def download(url):
 
 def refresh(name, path, fetch=download):
     old = list(read_rules(path)) if path.exists() else []
-    if name == 'johnshall':
-        old = [r for r in old if r.endswith(',REJECT')]
     try:
         rules = parse(name, fetch(SOURCES[name]))
         validate(name, rules, old)
@@ -140,7 +126,7 @@ class Policy:
             result.append(rule)
         return result
 
-# Shadowrocket network settings from Johnshall's sr_top500_whitelist_ad.conf.
+# Shadowrocket network settings from Johnshall's sr_top500_whitelist.conf.
 SHADOWROCKET_GENERAL = """[General]
 ipv6 = false
 bypass-system = true
@@ -154,21 +140,17 @@ def build(data, report):
     policy = Policy()
     lan = [f"IP-CIDR{'6' if ':' in cidr else ''},{cidr},DIRECT" for cidr in sorted(LAN)]
     flat, panel, providers = [], [], []
-    external = []
     def add(entries, provider=None, custom=False):
         accepted = policy.add(entries, custom)
         accepted = [r+',no-resolve' if r.startswith(('IP-CIDR,','IP-CIDR6,')) else r for r in accepted]
         flat.extend(accepted)
-        if not provider:
+        if not provider or not accepted:
             panel.extend(accepted)
-            external.extend(accepted)
             return
         action = accepted[0].split(',')[2]
         assert all(r.startswith('DOMAIN-SUFFIX,') and r.endswith(','+action) for r in accepted)
         domains = ['.'+r.split(',')[1] for r in accepted]
         payload = ''.join('- +'+d+'\n' for d in domains)
-        Path(f'public/{provider}.list').write_text('\n'.join(domains)+'\n')
-        external.append(f'DOMAIN-SET,{RAW}workerzhong/whiteList/main/public/{provider}.list,{action}')
         Path(f'public/{provider}.yaml').write_text('payload:\n'+payload)
         providers.append(f"""  wl-{provider}:
     type: http
@@ -180,26 +162,27 @@ def build(data, report):
         panel.append(f'RULE-SET,wl-{provider},{action}')
     add(read_rules('custom.list'),custom=True)
     add(lan)
-    add(data['johnshall'],'ads')
     services = set(r for name in SERVICES for r in data[name])
     add(sorted(services,key=lambda r:(r.split(',')[1].count('.'),r)))
-    # Explicit service exceptions must precede parent suffixes.
+    # Preserve existing Apple exceptions before the upstream parent domains.
     add(['DOMAIN-SUFFIX,play.itunes.apple.com,PROXY',
          'DOMAIN-SUFFIX,bag.itunes.apple.com,PROXY',
-         'DOMAIN-SUFFIX,news.iadsdk.apple.com,PROXY',
-         'DOMAIN-SUFFIX,itunes.apple.com,DIRECT',
-         'DOMAIN-SUFFIX,iadsdk.apple.com,DIRECT'])
-    add(sorted(data['apple'],key=lambda r:(r.count('.'),r)))
-    add(['DOMAIN-SUFFIX,cn,DIRECT'])
-    add(sorted(set(data['china']),key=lambda r:(r.count('.'),r)), 'direct')
-    add(['GEOIP,CN,DIRECT'])
+         'DOMAIN-SUFFIX,news.iadsdk.apple.com,PROXY'])
+    # Only group a contiguous run so the two clients retain the same order.
+    base = data['johnshall']
+    end = base.index('GEOIP,CN,DIRECT')
+    start = end
+    while start and base[start-1].startswith('DOMAIN-SUFFIX,') and base[start-1].endswith(',DIRECT'):
+        start -= 1
+    add(base[:start])
+    add(base[start:end], 'direct')
+    add(base[end:])
     Path('dist').mkdir(exist_ok=True)
-    for name, header, entries in [('panel','rule-providers:\n'+''.join(providers),panel),('white','',flat)]:
+    for name, header, entries in [('panel',('rule-providers:\n'+''.join(providers)) if providers else '',panel),('white','',flat)]:
         text = header+'rules:\n'+''.join('- '+r+'\n' for r in entries)+'- MATCH,PROXY\n'
         Path(f'dist/{name}.yaml').write_text(text)
-    for name, entries in [('white-full',flat), ('white',external)]:
-        mobile = [r.replace('IP-CIDR6,','IP-CIDR,') for r in entries]
-        Path(f'dist/{name}.conf').write_text(SHADOWROCKET_GENERAL + '\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
+    mobile = [r.replace('IP-CIDR6,','IP-CIDR,') for r in flat]
+    Path('dist/white.conf').write_text(SHADOWROCKET_GENERAL + '\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
     report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。']
     report += [f'- 保留 `{winner}`，跳过 `{skipped}`' for skipped,winner in policy.conflicts]
     Path('report.md').write_text('\n\n'.join(report)+'\n')

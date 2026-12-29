@@ -22,23 +22,23 @@ class TestRules(unittest.TestCase):
                 self.assertEqual(p.read_text(),original)
 
     @patch('builtins.print')
-    def test_apple_fallback(self, log):
+    def test_whitelist_fallback(self, log):
         with TemporaryDirectory() as folder:
-            p = Path(folder,'apple.list')
-            old = Path('sources/apple.list').read_text()
+            p = Path(folder,'johnshall.list')
+            old = Path('sources/johnshall.list').read_text()
             p.write_text(old)
-            text = ''.join('server=/'+line.split(',')[1]+'/1.1.1.1\n' for line in old.splitlines())
-            for invalid in (text+'server=/apple.com/1.1.1.1',text.replace('/swcdn.apple.com/','/missing.example/')):
-                self.assertEqual(refresh('apple',p,lambda _: invalid), (old.splitlines(),'沿用快照'))
+            for bad in ('[Rule]\nFINAL,PROXY', '[Rule]\nDOMAIN,ad.example,Reject\nFINAL,PROXY'):
+                self.assertEqual(refresh('johnshall',p,lambda _: bad), (old.splitlines(),'沿用快照'))
                 self.assertEqual(p.read_text(),old)
 
     def test_unsupported(self):
         self.assertEqual(parse('google','google.cn @cn\ninclude:android\nregexp:^x\nfull:ai.example.com\ntracking.com @ads'), ['DOMAIN,ai.example.com,PROXY'])
-        self.assertEqual(parse('china','server=/top/1.1.1.1\nserver=/example.org/1.1.1.1'),['DOMAIN-SUFFIX,example.org,DIRECT'])
 
-    def test_ignore_old_direct(self):
-        sample = '[Rule]\nDOMAIN-SUFFIX,cnn.com,DIRECT\nDOMAIN-SUFFIX,ad.example,Reject'
-        self.assertEqual(parse('johnshall',sample), ['DOMAIN-SUFFIX,ad.example,REJECT'])
+    def test_inline_only(self):
+        sample = '[Rule]\nDOMAIN-SUFFIX,cnn.com,Direct\nIP-CIDR,::1/128,DIRECT\nRULE-SET,url,Proxy\nFINAL,PROXY'
+        self.assertEqual(parse('johnshall',sample), ['DOMAIN-SUFFIX,cnn.com,DIRECT','IP-CIDR6,::1/128,DIRECT'])
+        with self.assertRaises(ValueError):
+            parse('johnshall',sample.split('FINAL')[0])
 
     def test_priority(self):
         p = Policy()
@@ -71,11 +71,11 @@ class TestRules(unittest.TestCase):
                 self.assertEqual(route(host),expected,host)
         for host in ('chatgpt.com','api.openai.com','claude.ai','api.anthropic.com','gemini.google.com','www.google.com','api.telegram.org','play.itunes.apple.com','bag.itunes.apple.com','news.iadsdk.apple.com'):
             check(host,'PROXY')
-        for host in ('www.baidu.com','www.qq.com','www.bilibili.com','www.example.cn','itunes.apple.com','iadsdk.apple.com','edrawsoft.com','lawsdata.com','apps.apple.com','appldnld.apple.com','swcdn.apple.com'):
+        for host in ('www.baidu.com','www.qq.com','cnn.com','www.example.cn','itunes.apple.com','iadsdk.apple.com','apps.apple.com','appldnld.apple.com','swcdn.apple.com'):
             check(host,'DIRECT')
 
-        for host in ('cnn.com','forms.gle','netlify.app','www.example-aws.org','myamazon.example.org'):
-            check(host,None)
+        for host in ('www.example-aws.org','myamazon.example.org'):
+            check(host,'PROXY')
 
 if __name__ == '__main__':
     unittest.main()
