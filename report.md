@@ -1,16 +1,16 @@
 # 分流更新报告
 
-johnshall · 778 条 · 沿用快照
+johnshall · 778 条 · 更新成功
 
-openai · 23 条 · 沿用快照
+openai · 23 条 · 更新成功
 
-anthropic · 19 条 · 沿用快照
+anthropic · 19 条 · 更新成功
 
-google-deepmind · 64 条 · 沿用快照
+google-deepmind · 64 条 · 更新成功
 
-google · 467 条 · 沿用快照
+google · 467 条 · 更新成功
 
-telegram · 22 条 · 沿用快照
+telegram · 22 条 · 更新成功
 
 合计 1220 条，含默认代理。
 
