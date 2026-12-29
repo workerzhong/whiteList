@@ -20,6 +20,11 @@ panel = Path('dist/panel.yaml').read_text().split('\nrules:\n')[1].splitlines()
 assert Path('dist/panel.yaml').stat().st_size < 2**21
 header, body = Path('dist/white.conf').read_text().split('[Rule]\n')
 assert header == Path('dist/white-full.conf').read_text().split('[Rule]\n')[0]
+settings = dict(line.split(' = ', 1) for line in header.strip().splitlines()[1:])
+assert settings['ipv6'] == 'false' and settings['bypass-system'] == 'true'
+assert settings['dns-server'] == 'https://dns.alidns.com/dns-query, https://doh.pub/dns-query'
+assert '*.local' in settings['skip-proxy'].split(', ')
+assert '100.64.0.0/10' in settings['bypass-tun'].split(',')
 expanded = body.splitlines()
 assert expanded.pop() == 'FINAL,PROXY'
 assert sum(line.startswith('DOMAIN-SET,') for line in expanded) == 2

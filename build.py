@@ -140,6 +140,16 @@ class Policy:
             result.append(rule)
         return result
 
+# Shadowrocket network settings from Johnshall's sr_top500_whitelist_ad.conf.
+SHADOWROCKET_GENERAL = """[General]
+ipv6 = false
+bypass-system = true
+skip-proxy = 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, fe80::/10, fc00::/7, localhost, *.local, *.lan, *.internal, e.crashlytics.com, captive.apple.com, sequoia.apple.com, seed-sequoia.siri.apple.com, *.ls.apple.com
+bypass-tun = 10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,172.16.0.0/12,192.0.0.0/24,192.0.2.0/24,192.88.99.0/24,192.168.0.0/16,198.18.0.0/15,198.51.100.0/24,203.0.113.0/24,233.252.0.0/24,224.0.0.0/4,255.255.255.255/32,::1/128,::ffff:0:0/96,::ffff:0:0:0/96,64:ff9b::/96,64:ff9b:1::/48,100::/64,2001::/32,2001:20::/28,2001:db8::/32,2002::/16,3fff::/20,5f00::/16,fc00::/7,fe80::/10,ff00::/8
+dns-server = https://dns.alidns.com/dns-query, https://doh.pub/dns-query
+"""
+
+
 def build(data, report):
     policy = Policy()
     lan = [f"IP-CIDR{'6' if ':' in cidr else ''},{cidr},DIRECT" for cidr in sorted(LAN)]
@@ -189,7 +199,7 @@ def build(data, report):
         Path(f'dist/{name}.yaml').write_text(text)
     for name, entries in [('white-full',flat), ('white',external)]:
         mobile = [r.replace('IP-CIDR6,','IP-CIDR,') for r in entries]
-        Path(f'dist/{name}.conf').write_text('[General]\nipv6 = false\n\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
+        Path(f'dist/{name}.conf').write_text(SHADOWROCKET_GENERAL + '\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
     report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。']
     report += [f'- 保留 `{winner}`，跳过 `{skipped}`' for skipped,winner in policy.conflicts]
     Path('report.md').write_text('\n\n'.join(report)+'\n')
