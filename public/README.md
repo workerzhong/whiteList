@@ -5,4 +5,4 @@
 - ads.yaml 用于 REJECT
 - direct.yaml 用于 DIRECT
 
-仅包含公开域名后缀的快照。两个文件均为规则集，不能单独作为节点订阅使用。
+由 GitHub Actions 更新。两个文件均为规则集，不能单独作为节点订阅使用。

@@ -1,0 +1,5 @@
+DOMAIN,h-adashx.ut.taobao.com,REJECT # 钉钉用户行为统计上
+DOMAIN,antigravity-cli-auto-updater-974169037036.us-central1.run.app,PROXY #agy更新
+DOMAIN,storage.googleapis.com,PROXY #agy更新
+DOMAIN,gspe1-ssl.ls.apple.com,PROXY
+DOMAIN,news-client-search.apple.com,PROXY

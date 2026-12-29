@@ -1,0 +1,21 @@
+from pathlib import Path
+from build import read_rules
+
+rules = Path('dist/white.yaml').read_text().splitlines()[6:]
+assert rules.pop() == '- MATCH,PROXY'
+rules = [r.removeprefix('- ') for r in rules]
+mobile = Path('dist/white.conf').read_text().split('[Rule]\n')[1].splitlines()
+assert mobile.pop() == 'FINAL,PROXY'
+assert mobile == [r.replace('IP-CIDR6,', 'IP-CIDR,') for r in rules]
+assert len(rules) > 35000
+assert len(set(r.rsplit(',', 1)[0] for r in rules)) == len(rules)
+custom = list(read_rules('custom.list'))
+assert rules[:len(custom)] == custom
+assert 'GEOIP,CN,DIRECT' in rules
+assert 'IP-CIDR,192.168.0.0/16,DIRECT' in rules
+print('Verified custom priority, unique keys, fallback and client parity')
+panel = Path('dist/panel.yaml').read_text().split('\nrules:\n')[1].splitlines()
+i = panel.index('- RULE-SET,wl-ads,REJECT')
+ads = Path('public/ads.yaml').read_text().splitlines()[1:]
+panel[i:i+1] = ['- DOMAIN-SUFFIX,'+s.removeprefix('- +.')+',REJECT' for s in ads]
+assert panel == ['- '+s for s in rules+['MATCH,PROXY']]

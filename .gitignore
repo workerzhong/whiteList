@@ -3,3 +3,15 @@
 !/public/
 !/public/*.yaml
 !/public/README.md
+!/base.list
+!/custom.list
+!/build.py
+!/verify.py
+!/.github/
+!/.github/workflows/
+!/.github/workflows/update.yml
+!/dist/
+dist/*
+!/dist/panel.yaml
+!/dist/white.conf
+!/README.md
