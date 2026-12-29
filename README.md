@@ -25,3 +25,13 @@
 自定义规则按顺序匹配，具体子域名应写在父域名前。若个人规则完全被之前的个人规则覆盖，构建会提示并停止发布。
 
 修改 custom.list 后在 Actions 查看是否发布成功，再更新两端订阅或配置。需要回退时从已知正常的提交恢复规则和快照，并检查下一次定时任务是否会重复引入问题。
+
+## Shadowrocket 并行测试
+
+[white-test.conf](https://raw.githubusercontent.com/workerzhong/whiteList/main/dist/white-test.conf) 仅用于验证 DOMAIN-SET。只导入这一个测试配置，客户端另行下载 ads.list 和 direct.list。正式的 white.conf 仍是完整内联版。保留原配置，记录原来勾选的文件，出现问题时切回。
+
+首次使用时保持联网，选中测试配置后在「测试规则」查看命中项，避免只看最终动作。以下样例以当前域名集为准。
+
+- doubleclick.net 和 a.b.doubleclick.net 应命中 ads.list 并 REJECT。notdoubleclick.net 不应命中这条后缀。
+- baidu.com 和 www.baidu.com 应命中 direct.list 并 DIRECT。若命中 GEOIP CN，不能证明域名集加载成功。
+- 对比两版的配置页体积、启动耗时和更新体验。导入成功后可以离线重新打开「测试规则」检查缓存。文件大小无法直接反映隧道内存。

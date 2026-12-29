@@ -144,16 +144,21 @@ def build(data, report):
     policy = Policy()
     lan = [f"IP-CIDR{'6' if ':' in cidr else ''},{cidr},DIRECT" for cidr in sorted(LAN)]
     flat, panel, providers = [], [], []
+    external = []
     def add(entries, provider=None, custom=False):
         accepted = policy.add(entries, custom)
         accepted = [r+',no-resolve' if r.startswith(('IP-CIDR,','IP-CIDR6,')) else r for r in accepted]
         flat.extend(accepted)
         if not provider:
             panel.extend(accepted)
+            external.extend(accepted)
             return
         action = accepted[0].split(',')[2]
         assert all(r.startswith('DOMAIN-SUFFIX,') and r.endswith(','+action) for r in accepted)
-        payload = ''.join('- +.'+r.split(',')[1]+'\n' for r in accepted)
+        domains = ['.'+r.split(',')[1] for r in accepted]
+        payload = ''.join('- +'+d+'\n' for d in domains)
+        Path(f'public/{provider}.list').write_text('\n'.join(domains)+'\n')
+        external.append(f'DOMAIN-SET,{RAW}workerzhong/whiteList/main/public/{provider}.list,{action}')
         Path(f'public/{provider}.yaml').write_text('payload:\n'+payload)
         providers.append(f"""  wl-{provider}:
     type: http
@@ -182,8 +187,9 @@ def build(data, report):
     for name, header, entries in [('panel','rule-providers:\n'+''.join(providers),panel),('white','',flat)]:
         text = header+'rules:\n'+''.join('- '+r+'\n' for r in entries)+'- MATCH,PROXY\n'
         Path(f'dist/{name}.yaml').write_text(text)
-    mobile = [r.replace('IP-CIDR6,','IP-CIDR,') for r in flat]
-    Path('dist/white.conf').write_text('[General]\nipv6 = false\n\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
+    for name, entries in [('white',flat), ('white-test',external)]:
+        mobile = [r.replace('IP-CIDR6,','IP-CIDR,') for r in entries]
+        Path(f'dist/{name}.conf').write_text('[General]\nipv6 = false\n\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
     report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。']
     report += [f'- 保留 `{winner}`，跳过 `{skipped}`' for skipped,winner in policy.conflicts]
     Path('report.md').write_text('\n\n'.join(report)+'\n')

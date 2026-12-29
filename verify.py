@@ -1,5 +1,5 @@
 from pathlib import Path
-from build import read_rules
+from build import read_rules, DOMAIN
 
 rules = Path('dist/white.yaml').read_text().splitlines()[1:]
 assert rules.pop() == '- MATCH,PROXY'
@@ -18,10 +18,25 @@ assert not any(r.startswith('IP-CIDR') and ',REJECT,' in r for r in rules[len(cu
 print('Verified custom priority, unique keys, fallback and client parity')
 panel = Path('dist/panel.yaml').read_text().split('\nrules:\n')[1].splitlines()
 assert Path('dist/panel.yaml').stat().st_size < 2**21
+header, body = Path('dist/white-test.conf').read_text().split('[Rule]\n')
+assert header == Path('dist/white.conf').read_text().split('[Rule]\n')[0]
+trial = body.splitlines()
+assert trial.pop() == 'FINAL,PROXY'
+assert sum(line.startswith('DOMAIN-SET,') for line in trial) == 2
 for name, action, minimum in [('ads','REJECT',35000),('direct','DIRECT',60000)]:
     i = panel.index(f'- RULE-SET,wl-{name},{action}')
     payload = Path(f'public/{name}.yaml').read_text().splitlines()[1:]
     assert len(payload) >= minimum and all(s.startswith('- +.') for s in payload)
+    ref = f'DOMAIN-SET,https://raw.githubusercontent.com/workerzhong/whiteList/main/public/{name}.list,{action}'
+    assert trial.count(ref) == 1, ref
+    j = trial.index(ref)
+    values = Path(f'public/{name}.list').read_text().splitlines()
+    assert values == [s[3:] for s in payload], name
+    assert len(set(values)) == len(values) >= minimum
+    assert all(d.startswith('.') and DOMAIN.fullmatch(d[1:]) for d in values)
+    trial[j:j+1] = [f'DOMAIN-SUFFIX,{d[1:]},{action}' for d in values]
     panel[i:i+1] = ['- DOMAIN-SUFFIX,'+s[4:]+','+action for s in payload]
 assert panel == ['- '+s for s in rules+['MATCH,PROXY']]
 print('Verified provider expansion and panel size')
+assert trial == mobile, 'Shadowrocket DOMAIN-SET expansion differs from full configuration'
+print('Verified trial domain sets and full rule order')
