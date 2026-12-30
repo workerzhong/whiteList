@@ -1,4 +1,55 @@
 {
+  "ad_tag_counts": {
+    "alibaba": 24,
+    "amap": 5,
+    "anthropic": 0,
+    "baidu": 50,
+    "bilibili": 0,
+    "bilibili-cdn": 0,
+    "bytedance": 28,
+    "ctrip": 0,
+    "deepseek": 0,
+    "didi": 0,
+    "dingtalk": 0,
+    "discord": 0,
+    "doubao": 0,
+    "douyin": 0,
+    "dropbox": 0,
+    "eleme": 3,
+    "facebook": 3,
+    "feishu": 0,
+    "github": 0,
+    "github-copilot": 0,
+    "google": 54,
+    "google-deepmind": 0,
+    "google-play": 0,
+    "instagram": 2,
+    "iqiyi": 10,
+    "jd": 8,
+    "kuaishou": 7,
+    "meituan": 0,
+    "messenger": 0,
+    "netflix": 0,
+    "notion": 0,
+    "npmjs": 0,
+    "openai": 6,
+    "perplexity": 0,
+    "pinduoduo": 0,
+    "pinterest": 0,
+    "reddit": 0,
+    "sina": 24,
+    "spotify": 3,
+    "telegram": 0,
+    "tencent": 51,
+    "threads": 0,
+    "tiktok": 3,
+    "twitter": 3,
+    "whatsapp": 0,
+    "xiaohongshu": 0,
+    "youku": 21,
+    "youtube": 1,
+    "zhihu": 2
+  },
   "adrules": {
     "count": 233252
   },
@@ -1908,5 +1959,6 @@
       "wxmpurl.cn",
       "xn--r70as2s.xn--fiqs8s"
     ]
-  }
+  },
+  "recent_changes": []
 }

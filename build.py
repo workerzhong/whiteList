@@ -201,6 +201,48 @@ def selected_rules(state):
     reject = reviewed_ads(state['candidates'])
     return sorted([f'DOMAIN,{d},DIRECT' for d in assets]+[f'DOMAIN,{d},REJECT' for d in reject])
 
+def candidate_update(old, v2, ads):
+    # None 表示来源不可用，空集合表示确认已撤销。
+    if v2 is not None and ads is not None:
+        return sorted(v2 & ads)
+    return sorted(d for d in old if (v2 is None or d in v2) and (ads is None or d in ads))
+
+def check_tags(categories, baseline):
+    # 写入普通分流快照前检查。按分类计数，缺失分类不参与本轮比较。
+    counts = {}
+    for name, raw in categories.items():
+        try:
+            entries = tagged(raw.decode('utf-8-sig'))
+            counts[name] = len({d for d,t in entries if '@ads' in t})
+        except UnicodeError:
+            continue
+    total = sum(counts.values())
+    previous = sum(baseline.get(n,0) for n in counts)
+    if len(counts)*10 < len(SERVICES)*9 or total < 100:
+        raise ValueError(f'有效分类 {len(counts)}/{len(SERVICES)}，广告标签 {total} 条，未达下限')
+    if previous and not .8*previous <= total <= 1.5*previous:
+        raise ValueError(f"广告标签数异常，{previous} → {total}")
+    return counts
+
+def check_include(name, categories, failed):
+    parent = INCLUDE_PARENTS[name]
+    if parent in failed or parent not in categories:
+        raise ValueError(f'{parent} 获取或校验失败，无法确认引用')
+    refs = includes(categories[parent].decode('utf-8-sig'))
+    if name not in refs:
+        tagged_ref = any(r.split()[:1] == [name] for r in refs)
+        reason = '引用已附带条件' if tagged_ref else '引用已移除'
+        raise ValueError(f'{parent} 对 {name} 的{reason}，请人工确认')
+
+def recent_changes(state, changes, success):
+    history = state.setdefault('recent_changes', [])
+    if success and (changes or history):
+        history.append(changes)
+        del history[:-6]
+        while history and not history[0]:
+            history.pop(0)
+    return history
+
 def audit(categories, failed, state, report):
     apple = auxiliary('apple',APPLE_URL,apple_hosts,state,report)
     ads = auxiliary('adrules',ADS_URL,ad_hosts,state,report)
@@ -209,12 +251,13 @@ def audit(categories, failed, state, report):
     changes, skipped = [], []
     for name in SERVICES:
         if name in failed:
+            candidates[name] = candidate_update(candidates.get(name, []),None,ads)
             continue
         text = categories[name].decode('utf-8-sig')
         entries = list(tagged(text))
-        if ads is not None:
-            candidates[name] = sorted({d for d,t in entries if '@ads' in t and d in ads})
-        if name in LIMITED:
+        v2 = {d for d,t in entries if '@ads' in t}
+        candidates[name] = candidate_update(candidates.get(name, []),v2,ads)
+        if name in LIMITED and not failed.intersection(LIMITED):
             excluded = {d for d,t in entries if not t.intersection({'@ads','@telemetry'})}
             excluded -= set(LIMITED[name].split())
             if name in limited:
@@ -234,8 +277,11 @@ def audit(categories, failed, state, report):
     missing = (APPLE_ASSETS - assets) | (set().union(*APPROVED_ADS.values()) - reject)
     if missing:
         report.append('未通过本次来源核对的精选域名（不生成对应规则）\n\n'+'、'.join(sorted(missing)))
-    if changes:
-        report.append('受限分类新增但未导入的域名（前 50 个）\n\n'+'、'.join(changes[:50]))
+    history = recent_changes(state,changes,not failed.intersection(LIMITED))
+    for age, batch in enumerate(reversed(history)):
+        if batch:
+            report.append(f'受限分类新增但未导入（距最近完整检查 {age} 轮，共 {len(batch)} 个）\n\n'
+                          +'、'.join(batch[:50]))
     report.append('未单独接入的引用（不自动展开）\n\n'+'、'.join(skipped))
     return selected_rules(state)
 
@@ -255,6 +301,10 @@ def validate(name, rules, old):
                 not r.endswith(','+action) or not r.startswith(('DOMAIN,','DOMAIN-SUFFIX,'))
                 for r in rules):
             raise ValueError('missing service domains or wrong action')
+        if len(old) >= 10:
+            retained = len(set(old).intersection(rules))
+            if retained * 10 < len(old) * 7:
+                raise ValueError(f'旧规则留存 {retained}/{len(old)}，低于 70%')
     check_size(len(rules),len(old))
 
 def download(url):
@@ -278,7 +328,7 @@ def load_categories():
         return {}
     return data
 
-def refresh(name, path, fetch):
+def refresh(name, path, fetch, report=None):
     old = list(read_rules(path)) if path.exists() else []
     try:
         rules = parse(name, fetch(name))
@@ -287,7 +337,11 @@ def refresh(name, path, fetch):
         if not old:
             raise
         validate(name, old, [])
-        print(f'::warning::{name} using snapshot ({type(exc).__name__})')
+        reason = str(exc) if type(exc) is ValueError and name in SERVICES else type(exc).__name__
+        msg = f'{name} 沿用快照，{reason}'
+        if report is not None:
+            report.insert(1, '**警告** '+msg)
+        print('::warning::'+msg)
         return old, '沿用快照'
     path.write_text('\n'.join(rules)+'\n')
     return rules, '更新成功'
@@ -365,6 +419,12 @@ def build(data, report, extra, state):
     Path('dist/white.conf').write_text(SHADOWROCKET_GENERAL + '\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
     report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。']
     report += [f'- 保留 `{winner}`，跳过 `{skipped}`' for skipped,winner in policy.conflicts]
+    overlaps = [(rule,policy.seen['DOMAIN-SUFFIX',host][1])
+                for (kind,host),(_,rule,action) in policy.seen.items()
+                if kind == 'DOMAIN' and ('DOMAIN-SUFFIX',host) in policy.seen
+                and policy.seen['DOMAIN-SUFFIX',host][2] != action]
+    report.append(f'精确主机与同名后缀策略不同共 {len(overlaps)} 处，子域仍可命中后缀。')
+    report.extend(f'- `{a}` 优先于 `{b}`' for a,b in overlaps)
     pending = sorted({d for hosts in state['candidates'].values() for d in hosts
                       if (hit := policy.first('DOMAIN', d)) and hit[2]=='DIRECT'})
     report.append(f'双源广告候选中仍直连的域名共 {len(pending)} 个，仅供人工审核。')
@@ -375,15 +435,13 @@ def build(data, report, extra, state):
     Path('report.md').write_text('\n\n'.join(report)+'\n')
     print('\n'.join(report[:len(SOURCES)+3]))
 
-if __name__ == '__main__':
+def main():
     categories = load_categories()
     def fetch(name):
         if name == 'johnshall':
             return download(URL).decode('utf-8-sig')
         if name in INCLUDE_PARENTS:
-            parent = INCLUDE_PARENTS[name]
-            if parent in failed or name not in includes(categories.get(parent,b'').decode('utf-8-sig')):
-                raise ValueError('missing approved include')
+            check_include(name,categories,failed)
         if name not in categories:
             raise ValueError('missing category')
         return categories[name].decode('utf-8-sig')
@@ -392,12 +450,32 @@ if __name__ == '__main__':
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     failed = set()
     data, report = {}, ['# 分流更新报告']
+    baseline = state.setdefault('ad_tag_counts',{})
+    try:
+        counts = check_tags(categories,baseline)
+    except ValueError as exc:
+        counts = {}
+        reason = str(exc) if categories else '归档获取或解压失败'
+        msg = f'V2Fly 预检失败，{reason}。保留原分类快照。'
+        report.insert(1,'**警告** '+msg)
+        print('::warning::'+msg)
+    record_status(state,'v2fly-tags',not counts,report)
     for name in SOURCES:
-        data[name], status = refresh(name,Path('sources',name+'.list'),fetch)
+        path = Path('sources',name+'.list')
+        if name in SERVICES and not counts:
+            data[name] = list(read_rules(path))
+            validate(name,data[name],[])
+            failed.add(name)
+            continue
+        data[name], status = refresh(name,path,fetch,report)
         if status == '沿用快照':
             failed.add(name)
         record_status(state,name,name in failed,report)
         report.append(f'{name} · {len(data[name])} 条 · {status}')
+    baseline.update({k:v for k,v in counts.items() if k not in failed})
     extra = audit(categories,failed,state,report)
     build(data,report,extra,state)
     state_path.write_text(json.dumps(state,sort_keys=True,indent=2)+'\n')
+
+if __name__ == '__main__':
+    main()

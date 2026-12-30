@@ -7,6 +7,66 @@ from tempfile import TemporaryDirectory
 from build import refresh, read_rules, parse, Policy, filter_whitelist
 
 class TestRules(unittest.TestCase):
+    def test_ad_source_withdrawal(self):
+        old = ['old.com']
+        new = {'new.com'}
+        self.assertEqual(build.candidate_update(old, None, None),old)
+        self.assertEqual(build.candidate_update(old, new, None),[])
+        self.assertEqual(build.candidate_update(old, None, new),[])
+        self.assertEqual(build.candidate_update(old, set(), set(old)),[])
+        self.assertEqual(build.candidate_update(old, new, new),['new.com'])
+
+    def test_tag_preflight(self):
+        data = {k:b'a.com @ads\nb.com @ads\nc.com @ads\nd.com @ads' for k in build.SERVICES}
+        baseline = build.check_tags(data,{})
+        data.pop('github')
+        self.assertNotIn('github',build.check_tags(data,baseline))
+        for replacement in (b'a.com @ad', b'a.com @ads\nb.com @ads\nc.com @ads'):
+            with self.assertRaises(ValueError):
+                build.check_tags(dict.fromkeys(data,replacement),baseline)
+
+    def test_include_alerts(self):
+        for text, failed, expected in [
+            (b'github.com',set(),'已移除'),
+            (b'include:npmjs @!cn',set(),'附带条件'),
+            (b'include:npmjs',{'github'},'获取或校验失败')]:
+            with self.assertRaisesRegex(ValueError,expected):
+                build.check_include('npmjs',{'github':text},failed)
+        build.check_include('npmjs',{'github':b'include:npmjs # comment'},set())
+
+    def test_change_history(self):
+        state = {}
+        build.recent_changes(state,['jd / new.com'],True)
+        for _ in range(5):
+            build.recent_changes(state,[],True)
+        self.assertEqual(len(build.recent_changes(state,[],False)),6)
+        self.assertEqual(build.recent_changes(state,[],True),[])
+
+    @patch('builtins.print')
+    def test_retention(self, log):
+        names = ['douyin.com']+[f'x{i}.example.org' for i in range(9)]
+        with TemporaryDirectory() as folder:
+            path = Path(folder,'douyin.list')
+            original = '\n'.join(parse('douyin','\n'.join(names)))+'\n'
+            path.write_text(original)
+            for keep in (6,7):
+                text = '\n'.join(names[:keep]+[f'y{i}.example.org' for i in range(10-keep)])
+                report = ['report']
+                _,status = refresh('douyin',path,lambda _: text,report)
+                if keep == 6:
+                    self.assertEqual(status,'沿用快照')
+                    self.assertIn('6/10',report[1])
+                    self.assertEqual(path.read_text(),original)
+                else:
+                    self.assertEqual(status,'更新成功')
+
+    def test_apple_subdomain(self):
+        p = Policy()
+        host = 'appldnld.g.aaplimg.com'
+        p.add([f'DOMAIN,{host},DIRECT',f'DOMAIN-SUFFIX,{host},PROXY'])
+        self.assertEqual(p.first('DOMAIN',host)[2],'DIRECT')
+        self.assertEqual(p.first('DOMAIN','sub.'+host)[2],'PROXY')
+
     def test_small_sources(self):
         for previous, now in [(2,4),(2,1),(3,2),(4,3),(100,80),(100,150)]:
             build.check_size(now, previous)

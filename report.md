@@ -112,6 +112,12 @@ google → android、google → blogspot、google → dart、google → fastlane
 
 检测到 0 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。
 
+精确主机与同名后缀策略不同共 2 处，子域仍可命中后缀。
+
+- `DOMAIN,appldnld.g.aaplimg.com,DIRECT` 优先于 `DOMAIN-SUFFIX,appldnld.g.aaplimg.com,PROXY`
+
+- `DOMAIN,cds-cdn.v.aaplimg.com,DIRECT` 优先于 `DOMAIN-SUFFIX,cds-cdn.v.aaplimg.com,PROXY`
+
 双源广告候选中仍直连的域名共 133 个，仅供人工审核。
 
 ad.api.3g.youku.com、ad.api.mobile.youku.com、ad.m.iqiyi.com、ad.mobile.youku.com、ad.qq.com、ad.qun.qq.com、ad.sina.com.cn、adash-c.m.taobao.com、adash-c.ut.taobao.com、adash.m.taobao.com、adashbc.m.taobao.com、adashbc.ut.taobao.com
