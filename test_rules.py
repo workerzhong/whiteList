@@ -88,9 +88,15 @@ class TestRules(unittest.TestCase):
                      'canva.com','netlify.app','blog.google','notdouyin.com','notx.com'):
             check(host,None)
         for host in ('douyin.com','www.douyin.com','v.douyinvod.com','img.douyinpic.com',
-                     'api.amemv.com','api.snssdk.com','www.qq.com','www.baidu.com','www.taobao.com'):
+                     'api.amemv.com','api.snssdk.com','www.qq.com','www.baidu.com','www.taobao.com',
+                     'v.douyinstatic.com','sns.xiaohongshu.com','www.zhihu.com','api.bilibili.com',
+                     'vod.bilivideo.com','mobile.alipay.com','www.meituan.com','music.163.com',
+                     'api.deepseek.com','www.amap.com'):
             self.assertEqual(route(host),'DIRECT',host)
-        for host in ('x.com','api.x.com','twitter.com','video.twimg.com','t.co','gspe1-ssl.ls.apple.com'):
+        for host in ('x.com','api.x.com','twitter.com','video.twimg.com','t.co','gspe1-ssl.ls.apple.com',
+                     'www.youtube.com','r1.googlevideo.com','www.tiktok.com','i.instagram.com',
+                     'web.whatsapp.com','cdn.discordapp.com','api.github.com','www.reddit.com',
+                     'open.spotify.com','www.netflix.com','www.perplexity.ai'):
             self.assertEqual(route(host),'PROXY',host)
         self.assertEqual(route('h-adashx.ut.taobao.com'),'REJECT')
 
