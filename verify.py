@@ -24,6 +24,7 @@ assert header.startswith('[General]\n')
 settings = dict(line.split(' = ', 1) for line in header.strip().splitlines()[1:])
 assert settings['ipv6'] == 'false' and settings['bypass-system'] == 'true'
 assert settings['dns-server'] == 'https://dns.alidns.com/dns-query, https://doh.pub/dns-query'
+assert settings['dns-direct-fallback-proxy'] == 'true'
 assert '*.local' in settings['skip-proxy'].split(', ')
 assert '100.64.0.0/10' in settings['bypass-tun'].split(',')
 assert 'DOMAIN-SET,' not in body and 'RULE-SET,' not in body
