@@ -20,7 +20,7 @@
     "feishu": 0,
     "github": 0,
     "github-copilot": 0,
-    "google": 54,
+    "google": 55,
     "google-deepmind": 0,
     "google-play": 0,
     "instagram": 2,
@@ -51,7 +51,7 @@
     "zhihu": 2
   },
   "adrules": {
-    "count": 233313
+    "count": 233466
   },
   "apple": {
     "count": 165,

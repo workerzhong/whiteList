@@ -393,6 +393,7 @@ rules:
 - DOMAIN-SUFFIX,googlefiber.com,PROXY
 - DOMAIN-SUFFIX,googlefiber.net,PROXY
 - DOMAIN-SUFFIX,googlefinland.com,PROXY
+- DOMAIN-SUFFIX,googlegroups.com,PROXY
 - DOMAIN-SUFFIX,googlemail.com,PROXY
 - DOMAIN-SUFFIX,googlemaps.com,PROXY
 - DOMAIN-SUFFIX,googlepagecreator.com,PROXY

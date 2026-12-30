@@ -8,7 +8,7 @@ anthropic · 19 条 · 更新成功
 
 google-deepmind · 64 条 · 更新成功
 
-google · 467 条 · 更新成功
+google · 468 条 · 更新成功
 
 telegram · 22 条 · 更新成功
 
@@ -108,7 +108,7 @@ Apple 精选资源 6 个。AdRules 与 V2Fly 双源审核通过 5 个。
 
 google → android、google → blogspot、google → dart、google → fastlane、google → firebase、google → flutter、google → golang、google → google-registry、google → google-scholar、google → google-trust-services、google → googlefcm、google → kaggle、google → opensourceinsights、google → polymer、google → v8、bytedance → bytedance-ai-!cn、bytedance → dongchedi、bytedance → fqnovel、bytedance → juejin、bytedance → lark、bytedance → trae、bytedance → volcengine、xiaohongshu → askdiandian、bilibili → bilibili-game、kuaishou → acfun、tencent → qcloud、tencent → sogou、tencent → tencent-dev、tencent → tencent-games、tencent → tencent-tme、tencent → yuewen、alibaba → alibabacloud、alibaba → aligames、alibaba → aliyun、alibaba → aliyun-drive、alibaba → cainiao、alibaba → shuqi、alibaba → teambition、alibaba → uc、alibaba → umeng、meituan → ddmaicai
 
-合计 1917 条，含默认代理。
+合计 1918 条，含默认代理。
 
 检测到 0 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。
 
