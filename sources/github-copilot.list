@@ -1,0 +1,5 @@
+DOMAIN,copilot-proxy.githubusercontent.com,PROXY
+DOMAIN,copilot-workspace.githubnext.com,PROXY
+DOMAIN,copilotprodattachments.blob.core.windows.net,PROXY
+DOMAIN,production-copilot-host-westus.webpubsub.azure.com,PROXY
+DOMAIN-SUFFIX,githubcopilot.com,PROXY

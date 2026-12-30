@@ -5,6 +5,22 @@ from tempfile import TemporaryDirectory
 from build import refresh, read_rules, parse, Policy, filter_whitelist
 
 class TestRules(unittest.TestCase):
+    def test_app_filters(self):
+        data = "a.com @cn\nb.com @!cn\nc.com @ads\nd.com @telemetry\ninclude:other\nregexp:foo"
+        self.assertEqual(parse('douyin', data), ['DOMAIN-SUFFIX,a.com,DIRECT'])
+        self.assertEqual(parse('twitter', data), ['DOMAIN-SUFFIX,b.com,PROXY'])
+        self.assertEqual(parse('tencent', 'qq.com\nother.com'), ['DOMAIN-SUFFIX,qq.com,DIRECT'])
+
+    @patch("builtins.print")
+    def test_app_snapshot(self, log):
+        with TemporaryDirectory() as folder:
+            path = Path(folder, 'douyin.list')
+            rules = parse('douyin', 'douyin.com')
+            path.write_text(rules[0] + '\n')
+            for invalid in ('other.com', 'douyin.com\nother.com'):
+                self.assertEqual(refresh('douyin', path, lambda _: invalid), (rules, '沿用快照'))
+                self.assertEqual(path.read_text().splitlines(), rules)
+
     @patch("builtins.print")
     def test_fallback(self, log):
         with TemporaryDirectory() as folder:
