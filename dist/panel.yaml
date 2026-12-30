@@ -36,6 +36,17 @@ rules:
 - IP-CIDR6,::1/128,DIRECT,no-resolve
 - IP-CIDR6,fc00::/7,DIRECT,no-resolve
 - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+- DOMAIN,ad.us.sinaimg.cn,REJECT
+- DOMAIN,adbox.sina.com.cn,REJECT
+- DOMAIN,adping.qq.com,REJECT
+- DOMAIN,adsclick.qq.com,REJECT
+- DOMAIN,appldnld.g.aaplimg.com,DIRECT
+- DOMAIN,cds-cdn.v.aaplimg.com,DIRECT
+- DOMAIN,cdsassets.apple.com,DIRECT
+- DOMAIN,devimages-cdn.apple.com,DIRECT
+- DOMAIN,optimus-ads.amap.com,REJECT
+- DOMAIN,osxapps.itunes.g.aaplimg.com,DIRECT
+- DOMAIN,publicassets.cdn-apple.com,DIRECT
 - DOMAIN-SUFFIX,0emm.com,PROXY
 - DOMAIN-SUFFIX,1e100.net,PROXY
 - DOMAIN-SUFFIX,1ucrs.com,PROXY
@@ -386,6 +397,7 @@ rules:
 - DOMAIN-SUFFIX,googlemaps.com,PROXY
 - DOMAIN-SUFFIX,googlepagecreator.com,PROXY
 - DOMAIN-SUFFIX,googlephotos.com,PROXY
+- DOMAIN-SUFFIX,googleplay.com,PROXY
 - DOMAIN-SUFFIX,googleplus.com,PROXY
 - DOMAIN-SUFFIX,googlesource.com,PROXY
 - DOMAIN-SUFFIX,googlestore.com,PROXY
@@ -483,6 +495,9 @@ rules:
 - DOMAIN-SUFFIX,notion.site,PROXY
 - DOMAIN-SUFFIX,notion.so,PROXY
 - DOMAIN-SUFFIX,notionusercontent.com,PROXY
+- DOMAIN-SUFFIX,npm.community,PROXY
+- DOMAIN-SUFFIX,npmjs.com,PROXY
+- DOMAIN-SUFFIX,npmjs.org,PROXY
 - DOMAIN-SUFFIX,oaistatic.com,PROXY
 - DOMAIN-SUFFIX,oaistatsig.com,PROXY
 - DOMAIN-SUFFIX,oaiusercontent.com,PROXY
@@ -738,6 +753,7 @@ rules:
 - DOMAIN-SUFFIX,xn--ggle-55da.com,PROXY
 - DOMAIN-SUFFIX,xn--gogl-0nd52e.com,PROXY
 - DOMAIN-SUFFIX,xn--gogl-1nd42e.com,PROXY
+- DOMAIN-SUFFIX,xn--ngstr-lra8j.com,PROXY
 - DOMAIN-SUFFIX,xplr.co,PROXY
 - DOMAIN-SUFFIX,youtu.be,PROXY
 - DOMAIN-SUFFIX,youtube-3rd-party.com,PROXY

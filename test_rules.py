@@ -1,10 +1,51 @@
 from unittest.mock import patch
 import unittest
+import build
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from build import refresh, read_rules, parse, Policy, filter_whitelist
 
 class TestRules(unittest.TestCase):
+    def test_small_sources(self):
+        for previous, now in [(2,4),(2,1),(3,2),(4,3),(100,80),(100,150)]:
+            build.check_size(now, previous)
+        for previous, now in [(2,5),(4,2),(100,79),(100,151)]:
+            with self.assertRaises(ValueError):
+                build.check_size(now, previous)
+        with self.assertRaises(ValueError):
+            build.validate('threads',['DOMAIN-SUFFIX,wrong.com,PROXY'],[])
+
+    def test_includes(self):
+        self.assertEqual(build.includes('include:npmjs # allowed\n# include:other'), {'npmjs'})
+        self.assertNotIn('npmjs',build.includes('include:npmjs @cn'))
+        self.assertNotIn('bytedance',build.INCLUDE_PARENTS.values())
+
+    def test_review_gate(self):
+        state = {'apple':{'hosts':['icloud.com','cdsassets.apple.com']},
+                 'candidates':{'sina':['unknown.cn','adbox.sina.com.cn'],
+                               'other':['adping.qq.com']}}
+        self.assertEqual(build.selected_rules(state), [
+            'DOMAIN,adbox.sina.com.cn,REJECT','DOMAIN,cdsassets.apple.com,DIRECT'])
+        with self.assertRaises(ValueError):
+            build.apple_hosts('server=/cdsassets.apple.com/1.2.3.4')
+        with self.assertRaises(ValueError):
+            build.ad_hosts('||adping.qq.com^')
+
+    @patch('builtins.print')
+    @patch('build.download', side_effect=TimeoutError)
+    def test_offline_audit(self, download, log):
+        state = json.loads(Path('sources/audit.json').read_text())
+        expected = build.selected_rules(state)
+        state['failures'] = {}
+        for i in (1,2):
+            report = ['report']
+            self.assertEqual(build.audit({},set(build.SERVICES),state,report),expected)
+            self.assertEqual(state['failures']['adrules'],i)
+            self.assertEqual('连续' in report[1],i == 2)
+        build.record_status(state,'adrules',False,report)
+        self.assertNotIn('adrules',state['failures'])
+
     def test_app_filters(self):
         data = "a.com @cn\nb.com @!cn\nc.com @ads\nd.com @telemetry\ninclude:other\nregexp:foo"
         self.assertEqual(parse('douyin', data), ['DOMAIN-SUFFIX,a.com,DIRECT'])
@@ -17,7 +58,7 @@ class TestRules(unittest.TestCase):
             path = Path(folder, 'douyin.list')
             rules = parse('douyin', 'douyin.com')
             path.write_text(rules[0] + '\n')
-            for invalid in ('other.com', 'douyin.com\nother.com'):
+            for invalid in ('other.com', 'douyin.com\na.com\nb.com\nc.com'):
                 self.assertEqual(refresh('douyin', path, lambda _: invalid), (rules, '沿用快照'))
                 self.assertEqual(path.read_text().splitlines(), rules)
 

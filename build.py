@@ -1,6 +1,7 @@
 """Build a single-node routing policy from independently validated upstream snapshots."""
 
 import io
+import json
 import re
 import tarfile
 from http.client import HTTPException
@@ -77,6 +78,9 @@ LIMITED = {
     'facebook': 'facebook.com facebook.net fbcdn.net fb.com',
     'instagram': 'instagram.com cdninstagram.com ig.me igcdn.com',
 }
+# 只展开明确允许的一级引用，独立验证和保存快照。
+INCLUDE_PARENTS = {'npmjs':'github', 'google-play':'google'}
+PROXY.update({'npmjs':'npmjs.org', 'google-play':'googleplay.com'})
 SERVICES = {**PROXY, **DIRECT}
 V2_ARCHIVE = 'https://codeload.github.com/v2fly/domain-list-community/tar.gz/refs/heads/master'
 SOURCES = ('johnshall', *SERVICES)
@@ -116,6 +120,125 @@ def filter_whitelist(rules):
     return [r for r in kept if r.lower() not in {
         'domain-keyword,amazon,proxy', 'domain-keyword,aws,proxy'}]
 
+# 只使用上游域名，不导入 DNS 地址、正则、通配符或广告列表例外语法。
+APPLE_URL = 'https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/apple.china.conf'
+ADS_URL = 'https://raw.githubusercontent.com/Cats-Team/AdRules/main/dns.txt'
+APPLE_ASSETS = {
+    'appldnld.g.aaplimg.com', 'cds-cdn.v.aaplimg.com', 'cdsassets.apple.com',
+    'devimages-cdn.apple.com', 'osxapps.itunes.g.aaplimg.com', 'publicassets.cdn-apple.com',
+}
+APPROVED_ADS = {
+    'sina': {'ad.us.sinaimg.cn', 'adbox.sina.com.cn'},
+    'tencent': {'adping.qq.com', 'adsclick.qq.com'},
+    'amap': {'optimus-ads.amap.com'},
+}
+
+def check_size(count, previous):
+    if previous and not (previous - max(1, previous // 5) <= count <= previous + max(2, previous // 2)):
+        raise ValueError('abnormal size change')
+
+def includes(text):
+    lines = (raw.partition('#')[0].strip() for raw in text.splitlines())
+    return {line[8:] for line in lines if line.startswith('include:')}
+
+def tagged(text):
+    for line in text.lower().splitlines():
+        fields = line.partition('#')[0].split()
+        if fields:
+            domain = fields[0].removeprefix('full:')
+            if DOMAIN.fullmatch(domain):
+                yield domain, set(fields[1:])
+
+def apple_hosts(text):
+    hosts = {m[1] for line in text.splitlines()
+             if (m := re.fullmatch(r'server=/([a-z0-9.-]+)/[0-9.]+',line))}
+    if len(hosts) < 100 or not {'swcdn.apple.com','is1-ssl.mzstatic.com'} <= hosts:
+        raise ValueError('invalid Apple list')
+    return hosts
+
+def ad_hosts(text):
+    hosts = {line[2:-1] for line in text.splitlines()
+             if line.startswith('||') and line.endswith('^') and DOMAIN.fullmatch(line[2:-1])}
+    if len(hosts) < 50000 or not text.startswith('[Adblock Plus'):
+        raise ValueError('invalid AdRules list')
+    return hosts
+
+def reviewed_ads(candidates):
+    return {host for name, allowed in APPROVED_ADS.items()
+            for host in allowed.intersection(candidates.get(name, []))}
+
+def record_status(state, name, failed, report):
+    counts = state.setdefault('failures', {})
+    if not failed:
+        counts.pop(name,None)
+        return
+    counts[name] = counts.get(name,0) + 1
+    if counts[name] >= 2:
+        msg = f'{name} 已连续 {counts[name]} 次沿用快照'
+        report.insert(1, '**警告** ' + msg)
+        print('::warning::'+msg)
+
+def auxiliary(name, url, parser, state, report):
+    old = state.get(name)
+    try:
+        hosts = parser(download(url).decode('utf-8-sig'))
+        check_size(len(hosts), old['count'] if old else 0)
+        # 广告只保存与 V2Fly 交叉命中的部分，不复制整个上游列表。
+        state[name] = {'count':len(hosts)}
+        if name == 'apple':
+            state[name]['hosts'] = sorted(hosts)
+        record_status(state,name,False,report)
+        return hosts
+    except (OSError, ValueError, EOFError, HTTPException) as exc:
+        if not old:
+            raise
+        print(f'::warning::{name} using snapshot ({type(exc).__name__})')
+        record_status(state,name,True,report)
+        return None
+
+def selected_rules(state):
+    assets = APPLE_ASSETS.intersection(state['apple']['hosts'])
+    reject = reviewed_ads(state['candidates'])
+    return sorted([f'DOMAIN,{d},DIRECT' for d in assets]+[f'DOMAIN,{d},REJECT' for d in reject])
+
+def audit(categories, failed, state, report):
+    apple = auxiliary('apple',APPLE_URL,apple_hosts,state,report)
+    ads = auxiliary('adrules',ADS_URL,ad_hosts,state,report)
+    limited = state.setdefault('limited',{})
+    candidates = state.setdefault('candidates',{})
+    changes, skipped = [], []
+    for name in SERVICES:
+        if name in failed:
+            continue
+        text = categories[name].decode('utf-8-sig')
+        entries = list(tagged(text))
+        if ads is not None:
+            candidates[name] = sorted({d for d,t in entries if '@ads' in t and d in ads})
+        if name in LIMITED:
+            excluded = {d for d,t in entries if not t.intersection({'@ads','@telemetry'})}
+            excluded -= set(LIMITED[name].split())
+            if name in limited:
+                for d in sorted(excluded - set(limited[name])):
+                    changes.append(f'{name} / {d}')
+            limited[name] = sorted(excluded)
+        for ref in sorted(includes(text)):
+            if ref not in SERVICES and re.fullmatch('[a-z0-9!.-]+',ref):
+                skipped.append(f'{name} → {ref}')
+    assets = APPLE_ASSETS.intersection(state['apple']['hosts'])
+    reject = reviewed_ads(candidates)
+    report += ['## 上游审计',
+               f'Apple 精选资源 {len(assets)} 个。AdRules 与 V2Fly 双源审核通过 {len(reject)} 个。']
+    for name, result in [('apple',apple),('adrules',ads)]:
+        if result is None:
+            report.append(f'{name} 本次沿用快照。')
+    missing = (APPLE_ASSETS - assets) | (set().union(*APPROVED_ADS.values()) - reject)
+    if missing:
+        report.append('未通过本次来源核对的精选域名（不生成对应规则）\n\n'+'、'.join(sorted(missing)))
+    if changes:
+        report.append('受限分类新增但未导入的域名（前 50 个）\n\n'+'、'.join(changes[:50]))
+    report.append('未单独接入的引用（不自动展开）\n\n'+'、'.join(skipped))
+    return selected_rules(state)
+
 def validate(name, rules, old):
     if name == 'johnshall':
         required = {'DOMAIN-SUFFIX,cn,DIRECT','GEOIP,CN,DIRECT',
@@ -132,8 +255,7 @@ def validate(name, rules, old):
                 not r.endswith(','+action) or not r.startswith(('DOMAIN,','DOMAIN-SUFFIX,'))
                 for r in rules):
             raise ValueError('missing service domains or wrong action')
-    if old and not .8*len(old) <= len(rules) <= 1.5*len(old):
-        raise ValueError('abnormal size change')
+    check_size(len(rules),len(old))
 
 def download(url):
     with urlopen(url,timeout=25) as response:
@@ -176,18 +298,22 @@ class Policy:
         self.conflicts = []
         self.keywords = []
 
+    def first(self, kind, target):
+        key = (kind,target)
+        matches = [self.seen.get(key)]
+        if kind in ('DOMAIN','DOMAIN-SUFFIX'):
+            labels = target.split('.')
+            for i in range(len(labels)):
+                matches.append(self.seen.get(('DOMAIN-SUFFIX','.'.join(labels[i:]))))
+            matches.extend(entry for keyword, entry in self.keywords if keyword in target)
+        return min((m for m in matches if m),default=None)
+
     def add(self, rules, custom=False):
         result = []
         for rule in rules:
             kind, target, action = rule.split(',')
             key = (kind,target)
-            matches = [self.seen.get(key)]
-            if kind in ('DOMAIN','DOMAIN-SUFFIX'):
-                labels = target.split('.')
-                for i in range(len(labels)):
-                    matches.append(self.seen.get(('DOMAIN-SUFFIX','.'.join(labels[i:]))))
-                matches.extend(entry for keyword, entry in self.keywords if keyword in target)
-            prior = min((m for m in matches if m),default=None)
+            prior = self.first(kind,target)
             if prior:
                 if custom:
                     raise ValueError(f'Unreachable custom rule {rule} after {prior[1]}')
@@ -212,7 +338,7 @@ dns-direct-fallback-proxy = true
 """
 
 
-def build(data, report):
+def build(data, report, extra, state):
     policy = Policy()
     lan = [f"IP-CIDR{'6' if ':' in cidr else ''},{cidr},DIRECT" for cidr in sorted(LAN)]
     flat = []
@@ -222,6 +348,7 @@ def build(data, report):
 
     add(read_rules('custom.list'),custom=True)
     add(lan)
+    add(extra)
     for categories in (PROXY, DIRECT):
         services = set(r for name in categories for r in data[name])
         add(sorted(services,key=lambda r:(r.split(',')[1].count('.'),r)))
@@ -238,6 +365,13 @@ def build(data, report):
     Path('dist/white.conf').write_text(SHADOWROCKET_GENERAL + '\n[Rule]\n'+'\n'.join(mobile)+'\nFINAL,PROXY\n')
     report += [f'合计 {len(flat)+1} 条，含默认代理。',f'检测到 {len(policy.conflicts)} 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。']
     report += [f'- 保留 `{winner}`，跳过 `{skipped}`' for skipped,winner in policy.conflicts]
+    pending = sorted({d for hosts in state['candidates'].values() for d in hosts
+                      if (hit := policy.first('DOMAIN', d)) and hit[2]=='DIRECT'})
+    report.append(f'双源广告候选中仍直连的域名共 {len(pending)} 个，仅供人工审核。')
+    report.extend('、'.join(pending[i:i+12]) for i in range(0,len(pending),12))
+    apple_proxy = sorted(d for d in state['apple']['hosts'] if (hit := policy.first('DOMAIN', d)) and hit[2]=='PROXY')
+    report.append(f'Apple 加速列表中匹配代理的域名共 {len(apple_proxy)} 个，包含 CDN 别名。')
+    report.append('、'.join(apple_proxy))
     Path('report.md').write_text('\n\n'.join(report)+'\n')
     print('\n'.join(report[:len(SOURCES)+3]))
 
@@ -246,12 +380,24 @@ if __name__ == '__main__':
     def fetch(name):
         if name == 'johnshall':
             return download(URL).decode('utf-8-sig')
+        if name in INCLUDE_PARENTS:
+            parent = INCLUDE_PARENTS[name]
+            if parent in failed or name not in includes(categories.get(parent,b'').decode('utf-8-sig')):
+                raise ValueError('missing approved include')
         if name not in categories:
             raise ValueError('missing category')
         return categories[name].decode('utf-8-sig')
 
+    state_path = Path('sources/audit.json')
+    state = json.loads(state_path.read_text()) if state_path.exists() else {}
+    failed = set()
     data, report = {}, ['# 分流更新报告']
     for name in SOURCES:
         data[name], status = refresh(name,Path('sources',name+'.list'),fetch)
+        if status == '沿用快照':
+            failed.add(name)
+        record_status(state,name,name in failed,report)
         report.append(f'{name} · {len(data[name])} 条 · {status}')
-    build(data,report)
+    extra = audit(categories,failed,state,report)
+    build(data,report,extra,state)
+    state_path.write_text(json.dumps(state,sort_keys=True,indent=2)+'\n')

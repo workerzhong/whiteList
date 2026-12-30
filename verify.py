@@ -1,5 +1,6 @@
 from pathlib import Path
-from build import read_rules
+import json
+from build import read_rules, selected_rules, Policy
 
 rules = Path('dist/white.yaml').read_text().splitlines()[1:]
 assert rules.pop() == '- MATCH,PROXY'
@@ -28,7 +29,19 @@ assert settings['dns-direct-fallback-proxy'] == 'true'
 assert '*.local' in settings['skip-proxy'].split(', ')
 assert '100.64.0.0/10' in settings['bypass-tun'].split(',')
 assert 'DOMAIN-SET,' not in body and 'RULE-SET,' not in body
-assert not any(r.endswith(',REJECT') for r in rules[len(custom):])
+state = json.loads(Path('sources/audit.json').read_text())
+policy = Policy()
+policy.add(custom, custom=True)
+approved = policy.add(selected_rules(state))
+assert [r for r in rules[len(custom):] if r.endswith(',REJECT')] == [
+    r for r in approved if r.endswith(',REJECT')]
+assert all(r in rules for r in approved)
+for rule in approved:
+    kind, host, action = rule.split(',')
+    assert kind == 'DOMAIN'
+    first = next(r for r in rules if r.startswith('DOMAIN,'+host+',') or
+                 (r.startswith('DOMAIN-SUFFIX,') and ('.'+host).endswith('.'+r.split(',')[1])))
+    assert first == rule
 assert '*.ls.apple.com' not in settings['skip-proxy']
 assert not any(r.startswith(('RULE-SET,','DOMAIN-SET,')) for r in rules)
 assert not {'DOMAIN-KEYWORD,aws,PROXY','DOMAIN-KEYWORD,amazon,PROXY'}.intersection(rules)

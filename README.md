@@ -15,10 +15,17 @@ Shadowrocket 沿用阿里、腾讯 DoH。skip-proxy 不包含 *.ls.apple.com，�
 
 ## 来源和优先级
 
-按 custom.list、局域网、V2Fly 代理服务、V2Fly 直连服务、Apple 代理例外、过滤后的 Johnshall 规则依次匹配。IP 网段加 no-resolve。最后按 .cn 和 GEOIP CN 直连，其他走代理。广告拦截仅使用 custom.list 手动精选的规则，参考 V2Fly 的 @ads 标记。需要停用某条时，在行首添加 # 即可。
+按 custom.list、局域网、精选广告与 Apple 资源、V2Fly 代理服务、V2Fly 直连服务、Apple 代理例外、过滤后的 Johnshall 规则依次匹配。IP 网段加 no-resolve。最后按 .cn 和 GEOIP CN 直连，其他走代理。custom.list 手动规则可以在行首加 # 停用。要放行自动生成的广告规则，可在 custom.list 写入该主机的精确 DIRECT 规则。
 
 - [Moshel 和 Johnshall 白名单](https://github.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever/blob/master/sr_top500_whitelist.conf) 沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。快照保留上游规则，构建时过滤 GEOIP 前的连续直连后缀块，仅保留其中的 .cn，并过滤 aws、amazon 两条关键词。保留前段 Apple 和其他直连例外、具体域名代理规则。跳过外部规则集、重写和 MITM。
-- [V2Fly](https://github.com/v2fly/domain-list-community/tree/master/data) 每次下载一次归档，提取 47 个分类。24 个直连（含抖音），23 个代理（含 X、TikTok）。跳过 include、正则、@ads 和 @telemetry，直连跳过 @!cn，代理跳过 @cn。字节、腾讯、阿里、百度、京东、新浪、Facebook 和 Instagram 仅同步 build.py 中 LIMITED 指定的域名，新增域名需手动审核。各分类独立校验关键域名和条数，异常时使用该分类快照。见 [MIT 许可](sources/LICENSE-V2Fly)。
+- [V2Fly](https://github.com/v2fly/domain-list-community/tree/master/data) 每次下载一次归档，提取 49 个分类。24 个直连（含抖音），25 个代理（含 X、TikTok）。仅按父分类中的无条件 include 额外接入 GitHub 下的 npmjs 和 Google 下的 google-play，分开验证并保存快照。其余引用不递归展开。应用分流跳过正则、@ads 和 @telemetry，直连跳过 @!cn，代理跳过 @cn。字节、腾讯、阿里、百度、京东、新浪、Facebook 和 Instagram 仅同步 build.py 中 LIMITED 指定的域名，新增域名需手动审核。各分类独立校验关键域名和条数，异常时使用该分类快照。见 [MIT 许可](sources/LICENSE-V2Fly)。
+
+- [Apple 国内加速列表](https://github.com/felixonmars/dnsmasq-china-list/blob/master/apple.china.conf) 只为 APPLE_ASSETS 中经核对的下载和静态资源主机添加精确直连。忽略上游 DNS 地址，不改 iCloud 网关和账号策略。
+- [AdRules](https://github.com/Cats-Team/AdRules) 的 [DNS 列表](https://github.com/Cats-Team/AdRules/blob/main/dns.txt) 只用于交叉核对。仅在相应 V2Fly 分类带 @ads、AdRules 有同名的 `||域名^` 条目、且位于 APPROVED_ADS 时生成精确拦截。无需客户端加载广告库。报告中的候选不参与自动拦截。
+
+## 更新与异常
+
+sources/audit.json 保存 Apple 域名、双源候选、受限分类对比基线及连续回退次数。来源异常时复用上次成功数据，连续两次回退会在报告顶部及 Actions 标注警告。上游正常更新后，失去来源支持的精选规则会退出自动生成列表。小分类允许减少 1 条或增加 2 条，大分类按减少 20% 或增加 50% 计算，服务关键域名始终必须保留。受限分类每次新增且未导入的域名最多展示 50 个，完整基线保存在快照。
 
 GitHub Actions 在修改构建相关文件后和每日北京时间 09:37、21:37 计划构建。来源异常时沿用 sources 下的快照。见[更新报告](report.md)。
 
