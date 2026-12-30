@@ -114,6 +114,9 @@ class TestRules(unittest.TestCase):
                      'web.whatsapp.com','cdn.discordapp.com','api.github.com','www.reddit.com',
                      'open.spotify.com','www.netflix.com','www.perplexity.ai'):
             self.assertEqual(route(host),'PROXY',host)
+        for host in ('is1-ssl.mzstatic.com','icloud-content.com','icloud.cdn-apple.com',
+                     'music.126.net','api.music.163.com'):
+            check(host,'DIRECT')
         self.assertEqual(route('h-adashx.ut.taobao.com'),'REJECT')
 
 if __name__ == '__main__':

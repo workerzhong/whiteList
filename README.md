@@ -13,7 +13,7 @@ Shadowrocket 沿用阿里、腾讯 DoH。skip-proxy 不包含 *.ls.apple.com，�
 
 ## 来源和优先级
 
-按 custom.list、局域网、V2Fly 代理服务、V2Fly 直连服务、Apple 代理例外、过滤后的 Johnshall 规则依次匹配。IP 网段加 no-resolve。最后按 .cn 和 GEOIP CN 直连，其他走代理。不加载广告库。
+按 custom.list、局域网、V2Fly 代理服务、V2Fly 直连服务、Apple 代理例外、过滤后的 Johnshall 规则依次匹配。IP 网段加 no-resolve。最后按 .cn 和 GEOIP CN 直连，其他走代理。广告拦截仅使用 custom.list 手动精选的规则，参考 V2Fly 的 @ads 标记。需要停用某条时，在行首添加 # 即可。
 
 - [Moshel 和 Johnshall 白名单](https://github.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever/blob/master/sr_top500_whitelist.conf) 沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。快照保留上游规则，构建时过滤 GEOIP 前的连续直连后缀块，仅保留其中的 .cn，并过滤 aws、amazon 两条关键词。保留前段 Apple 和其他直连例外、具体域名代理规则。跳过外部规则集、重写和 MITM。
 - [V2Fly](https://github.com/v2fly/domain-list-community/tree/master/data) 每次下载一次归档，提取 47 个分类。24 个直连（含抖音），23 个代理（含 X、TikTok）。跳过 include、正则、@ads 和 @telemetry，直连跳过 @!cn，代理跳过 @cn。字节、腾讯、阿里、百度、京东、新浪、Facebook 和 Instagram 仅同步 build.py 中 LIMITED 指定的域名，新增域名需手动审核。各分类独立校验关键域名和条数，异常时使用该分类快照。见 [MIT 许可](sources/LICENSE-V2Fly)。
