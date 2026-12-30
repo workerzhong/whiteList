@@ -2,7 +2,7 @@ from unittest.mock import patch
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from build import refresh, read_rules, parse, Policy
+from build import refresh, read_rules, parse, Policy, filter_whitelist
 
 class TestRules(unittest.TestCase):
     @patch("builtins.print")
@@ -40,6 +40,16 @@ class TestRules(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse('johnshall',sample.split('FINAL')[0])
 
+    def test_filter_whitelist(self):
+        apple = 'DOMAIN-SUFFIX,apps.apple.com,DIRECT'
+        service = 'DOMAIN-SUFFIX,telegram.org,PROXY'
+        end = ['DOMAIN-SUFFIX,cn,DIRECT','GEOIP,CN,DIRECT']
+        base = [apple,'DOMAIN-KEYWORD,aws,PROXY','DOMAIN-KEYWORD,amazon,PROXY',service,
+                'DOMAIN-SUFFIX,cnn.com,DIRECT','DOMAIN-SUFFIX,qq.com,DIRECT']
+        self.assertEqual(filter_whitelist(base+end),[apple,service]+end)
+        with self.assertRaises(ValueError):
+            filter_whitelist(base+end[1:])
+
     def test_priority(self):
         p = Policy()
         p.add(['DOMAIN,api.example.com,DIRECT'],custom=True)
@@ -54,7 +64,7 @@ class TestRules(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Unreachable'):
             p.add(['DOMAIN,x.example.com,PROXY'],custom=True)
 
-    def test_routes_without_custom(self):
+    def test_routes(self):
         rules = Path('dist/white.yaml').read_text().splitlines()[1+len(list(read_rules('custom.list'))):-1]
         custom = list(read_rules('custom.list'))
         def route(host):
@@ -71,11 +81,18 @@ class TestRules(unittest.TestCase):
                 self.assertEqual(route(host),expected,host)
         for host in ('chatgpt.com','api.openai.com','claude.ai','api.anthropic.com','gemini.google.com','www.google.com','api.telegram.org','play.itunes.apple.com','bag.itunes.apple.com','news.iadsdk.apple.com'):
             check(host,'PROXY')
-        for host in ('www.baidu.com','www.qq.com','cnn.com','www.example.cn','itunes.apple.com','iadsdk.apple.com','apps.apple.com','appldnld.apple.com','swcdn.apple.com'):
+        for host in ('www.example.cn','itunes.apple.com','iadsdk.apple.com','apps.apple.com','appldnld.apple.com','swcdn.apple.com'):
             check(host,'DIRECT')
 
-        for host in ('www.example-aws.org','myamazon.example.org'):
-            check(host,'PROXY')
+        for host in ('www.example-aws.org','myamazon.example.org','cnn.com','forms.gle',
+                     'canva.com','netlify.app','blog.google','notdouyin.com','notx.com'):
+            check(host,None)
+        for host in ('douyin.com','www.douyin.com','v.douyinvod.com','img.douyinpic.com',
+                     'api.amemv.com','api.snssdk.com','www.qq.com','www.baidu.com','www.taobao.com'):
+            self.assertEqual(route(host),'DIRECT',host)
+        for host in ('x.com','api.x.com','twitter.com','video.twimg.com','t.co','gspe1-ssl.ls.apple.com'):
+            self.assertEqual(route(host),'PROXY',host)
+        self.assertEqual(route('h-adashx.ut.taobao.com'),'REJECT')
 
 if __name__ == '__main__':
     unittest.main()

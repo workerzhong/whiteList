@@ -16,7 +16,8 @@ assert 'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve' in rules
 assert all(r.endswith(',no-resolve') for r in rules if r.startswith('IP-CIDR'))
 assert not any(r.startswith('IP-CIDR') and ',REJECT,' in r for r in rules[len(custom):])
 print('Verified custom priority, unique keys, fallback and client parity')
-panel = Path('dist/panel.yaml').read_text().split('\nrules:\n')[1].splitlines()
+panel = Path('dist/panel.yaml').read_text().splitlines()
+assert panel.pop(0) == 'rules:'
 assert Path('dist/panel.yaml').stat().st_size < 2**21
 header, body = Path('dist/white.conf').read_text().split('[Rule]\n')
 assert header.startswith('[General]\n')
@@ -27,11 +28,11 @@ assert '*.local' in settings['skip-proxy'].split(', ')
 assert '100.64.0.0/10' in settings['bypass-tun'].split(',')
 assert 'DOMAIN-SET,' not in body and 'RULE-SET,' not in body
 assert not any(r.endswith(',REJECT') for r in rules[len(custom):])
-ref = '- RULE-SET,wl-direct,DIRECT'
-if ref in panel:
-    i = panel.index(ref)
-    payload = Path('public/direct.yaml').read_text().splitlines()[1:]
-    assert payload and all(s.startswith('- +.') for s in payload)
-    panel[i:i+1] = ['- DOMAIN-SUFFIX,'+s[4:]+',DIRECT' for s in payload]
+assert '*.ls.apple.com' not in settings['skip-proxy']
+assert not any(r.startswith(('RULE-SET,','DOMAIN-SET,')) for r in rules)
+assert not {'DOMAIN-KEYWORD,aws,PROXY','DOMAIN-KEYWORD,amazon,PROXY'}.intersection(rules)
+assert not any('DOMAIN-SUFFIX,'+d+',DIRECT' in rules[len(custom):]
+               for d in ('cnn.com','forms.gle','netlify.app','canva.com','blog.google'))
+assert 'DOMAIN-SUFFIX,cn,DIRECT' in rules and rules[-1] == 'GEOIP,CN,DIRECT'
 assert panel == ['- '+s for s in rules+['MATCH,PROXY']]
-print('Verified inline Shadowrocket rules and expanded panel order')
+print('Verified both inline configurations and DNS bypass exclusions')

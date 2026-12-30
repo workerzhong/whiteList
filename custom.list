@@ -1,5 +1,40 @@
-DOMAIN,h-adashx.ut.taobao.com,REJECT # 钉钉用户行为统计上
-DOMAIN,antigravity-cli-auto-updater-974169037036.us-central1.run.app,PROXY #agy更新
-DOMAIN,storage.googleapis.com,PROXY #agy更新
+# 个人规则优先匹配。子域名例外写在父域名前，注释不会写入客户端配置。
+# 公开仓库，请勿填写私人域名、订阅链接或密钥。
+
+# 钉钉和淘宝共用的统计请求。保留在 taobao.com 直连规则之前。
+DOMAIN,h-adashx.ut.taobao.com,REJECT
+
+# Antigravity 更新。Google Storage 也可能被其他应用使用。
+DOMAIN,antigravity-cli-auto-updater-974169037036.us-central1.run.app,PROXY
+DOMAIN,storage.googleapis.com,PROXY
+
+# Apple 服务例外。仅代理这两个主机，其余按后续规则处理。
 DOMAIN,gspe1-ssl.ls.apple.com,PROXY
 DOMAIN,news-client-search.apple.com,PROXY
+
+# 抖音。主站、视频、图片和接口在域名阶段直连，不依赖 GEOIP 判定。
+DOMAIN-SUFFIX,douyin.com,DIRECT
+DOMAIN-SUFFIX,douyinvod.com,DIRECT
+DOMAIN-SUFFIX,douyincdn.com,DIRECT
+DOMAIN-SUFFIX,douyinpic.com,DIRECT
+DOMAIN-SUFFIX,amemv.com,DIRECT
+
+# 字节跳动共享接口与静态资源。也会影响使用这些域名的其他应用。
+DOMAIN-SUFFIX,snssdk.com,DIRECT
+DOMAIN-SUFFIX,byteimg.com,DIRECT
+DOMAIN-SUFFIX,bytedance.com,DIRECT
+DOMAIN-SUFFIX,pstatp.com,DIRECT
+
+# X / Twitter。主站、接口、图片视频和短链接统一代理。
+DOMAIN-SUFFIX,x.com,PROXY
+DOMAIN-SUFFIX,twitter.com,PROXY
+DOMAIN-SUFFIX,twimg.com,PROXY
+DOMAIN-SUFFIX,t.co,PROXY
+
+# 保留常用国内网站直连。微信、QQ、百度、淘宝、京东、哔哩哔哩。
+DOMAIN-SUFFIX,qq.com,DIRECT
+DOMAIN-SUFFIX,baidu.com,DIRECT
+DOMAIN-SUFFIX,taobao.com,DIRECT
+DOMAIN-SUFFIX,jd.com,DIRECT
+DOMAIN-SUFFIX,bilibili.com,DIRECT
+DOMAIN-SUFFIX,hdslb.com,DIRECT
