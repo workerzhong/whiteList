@@ -51,7 +51,7 @@
     "zhihu": 2
   },
   "adrules": {
-    "count": 233466
+    "count": 233721
   },
   "apple": {
     "count": 165,
@@ -1847,6 +1847,7 @@
     "sina": [
       "97973.com",
       "hk.weibo.com",
+      "hstong.com",
       "krcom.cn",
       "my.weibo.com",
       "overseas.weibo.com",
@@ -1912,6 +1913,7 @@
       "myapp.com",
       "qlivecdn.com",
       "qlogo.cn",
+      "qmail.com",
       "qpic.cn",
       "qq.cn.com",
       "qq.com.cn",
@@ -1920,6 +1922,7 @@
       "qqmail.com",
       "qzone.com",
       "rtx.com.cn",
+      "rtxapp.com",
       "tdnsdl1.cn",
       "tdnsdl1.com.cn",
       "tdnsdl2.cn",
@@ -1937,7 +1940,10 @@
       "tencent.com.hk",
       "tencent.net",
       "tencent.net.cn",
+      "tencentmeeting.cn",
+      "tencentmeeting.com",
       "tencentmiying.com",
+      "tencentsuite.com",
       "tengmed.com",
       "tenpayglobal.com",
       "tfogc.com",
@@ -1957,8 +1963,19 @@
       "wxgateway.com",
       "wxlivecdn.com",
       "wxmpurl.cn",
+      "wxworklive.com",
       "xn--r70as2s.xn--fiqs8s"
     ]
   },
-  "recent_changes": []
+  "recent_changes": [
+    [
+      "sina / hstong.com",
+      "tencent / qmail.com",
+      "tencent / rtxapp.com",
+      "tencent / tencentmeeting.cn",
+      "tencent / tencentmeeting.com",
+      "tencent / tencentsuite.com",
+      "tencent / wxworklive.com"
+    ]
+  ]
 }

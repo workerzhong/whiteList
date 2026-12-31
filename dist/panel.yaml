@@ -1351,12 +1351,14 @@ rules:
 - DOMAIN-SUFFIX,mincdn.com,DIRECT
 - DOMAIN-SUFFIX,missevan.com,DIRECT
 - DOMAIN-SUFFIX,mojidoc.com,DIRECT
+- DOMAIN-SUFFIX,mt.cn,DIRECT
 - DOMAIN-SUFFIX,mtyun.com,DIRECT
 - DOMAIN-SUFFIX,myparallelstory.com,DIRECT
 - DOMAIN-SUFFIX,neixin.cn,DIRECT
 - DOMAIN-SUFFIX,nextvid.net,DIRECT
 - DOMAIN-SUFFIX,obriccloud.com,DIRECT
 - DOMAIN-SUFFIX,obricclouddw.com,DIRECT
+- DOMAIN-SUFFIX,occpay.com,DIRECT
 - DOMAIN-SUFFIX,oceancloudapi.com,DIRECT
 - DOMAIN-SUFFIX,open-douyin.com,DIRECT
 - DOMAIN-SUFFIX,opsai.cn,DIRECT
@@ -1372,6 +1374,7 @@ rules:
 - DOMAIN-SUFFIX,pps.tv,DIRECT
 - DOMAIN-SUFFIX,ppsimg.com,DIRECT
 - DOMAIN-SUFFIX,pstatp.com,DIRECT
+- DOMAIN-SUFFIX,qiandai.com,DIRECT
 - DOMAIN-SUFFIX,qingque.cn,DIRECT
 - DOMAIN-SUFFIX,qishui.cn,DIRECT
 - DOMAIN-SUFFIX,qishui.com,DIRECT
@@ -1441,6 +1444,7 @@ rules:
 - DOMAIN-SUFFIX,ztna-dingtalk.com,DIRECT
 - DOMAIN,ykimg.alicdn.com,DIRECT
 - DOMAIN-SUFFIX,ctripgslb.com.cn,DIRECT
+- DOMAIN-SUFFIX,didipayment.com.cn,DIRECT
 - DOMAIN-SUFFIX,diditaxi.com.cn,DIRECT
 - DOMAIN-SUFFIX,hongyibo.com.cn,DIRECT
 - DOMAIN-SUFFIX,qishui.com.cn,DIRECT

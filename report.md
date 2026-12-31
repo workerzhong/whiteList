@@ -82,15 +82,15 @@ jd · 3 条 · 更新成功
 
 pinduoduo · 7 条 · 更新成功
 
-meituan · 10 条 · 更新成功
+meituan · 12 条 · 更新成功
 
 eleme · 9 条 · 更新成功
 
 amap · 11 条 · 更新成功
 
-didi · 8 条 · 更新成功
+didi · 9 条 · 更新成功
 
-ctrip · 30 条 · 更新成功
+ctrip · 31 条 · 更新成功
 
 dingtalk · 11 条 · 更新成功
 
@@ -104,11 +104,15 @@ doubao · 34 条 · 更新成功
 
 Apple 精选资源 6 个。AdRules 与 V2Fly 双源审核通过 5 个。
 
+受限分类新增但未导入（距最近完整检查 0 轮，共 7 个）
+
+sina / hstong.com、tencent / qmail.com、tencent / rtxapp.com、tencent / tencentmeeting.cn、tencent / tencentmeeting.com、tencent / tencentsuite.com、tencent / wxworklive.com
+
 未单独接入的引用（不自动展开）
 
 google → android、google → blogspot、google → dart、google → fastlane、google → firebase、google → flutter、google → golang、google → google-registry、google → google-scholar、google → google-trust-services、google → googlefcm、google → kaggle、google → opensourceinsights、google → polymer、google → v8、bytedance → bytedance-ai-!cn、bytedance → dongchedi、bytedance → fqnovel、bytedance → juejin、bytedance → lark、bytedance → trae、bytedance → volcengine、xiaohongshu → askdiandian、bilibili → bilibili-game、kuaishou → acfun、tencent → qcloud、tencent → sogou、tencent → tencent-dev、tencent → tencent-games、tencent → tencent-tme、tencent → yuewen、alibaba → alibabacloud、alibaba → aligames、alibaba → aliyun、alibaba → aliyun-drive、alibaba → cainiao、alibaba → shuqi、alibaba → teambition、alibaba → uc、alibaba → umeng、meituan → ddmaicai
 
-合计 1918 条，含默认代理。
+合计 1922 条，含默认代理。
 
 检测到 0 条目标已被更高优先级的不同策略覆盖。以下按先命中规则和跳过规则列出。
 
