@@ -104,7 +104,7 @@ doubao · 34 条 · 更新成功
 
 Apple 精选资源 6 个。AdRules 与 V2Fly 双源审核通过 5 个。
 
-受限分类新增但未导入（距最近完整检查 2 轮，共 7 个）
+受限分类新增但未导入（距最近完整检查 3 轮，共 7 个）
 
 sina / hstong.com、tencent / qmail.com、tencent / rtxapp.com、tencent / tencentmeeting.cn、tencent / tencentmeeting.com、tencent / tencentsuite.com、tencent / wxworklive.com
 
